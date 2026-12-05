@@ -1,0 +1,167 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum Verdict {
+  FIT
+  CONDITIONAL
+  UNFIT
+}
+
+enum OrderStatus {
+  CREATED
+  PAID
+  FAILED
+}
+
+enum JobStatus {
+  QUEUED
+  RUNNING
+  DONE
+  FAILED
+  CANCELLED
+}
+
+enum LedgerReason {
+  PURCHASE
+  TEST
+  ADMIN_GRANT
+  REFUND
+}
+
+model User {
+  id           String        @id @default(cuid())
+  email        String        @unique
+  name         String
+  organisation String?
+  passwordHash String
+  role         Role          @default(USER)
+  credits      Int           @default(0)
+  createdAt    DateTime      @default(now())
+  reports      Report[]
+  orders       Order[]
+  ledger       CreditEntry[]
+  agents       Agent[]
+  jobs         Job[]
+  pairingCodes PairingCode[]
+}
+
+/// One fitness report. `bin` is the signed ZSR file exactly as issued.
+model Report {
+  id          String   @id // ZS + 10 chars, printed in the QR
+  productType String   @default("bms") // bms | ev_charger | bess_ems
+  assetId     String   // BPAN for battery packs; serial or site asset ID otherwise
+  bpan        String?  // Battery Pack Aadhaar Number, 21 chars (battery packs only)
+  siteName    String?
+  job         Job?
+  category    String   // L | M | N
+  oem         String?
+  bmsModel    String?
+  deviceName  String?
+  tester      String?
+  verdict     Verdict
+  grade       String   // A–D
+  simulated   Boolean  @default(false)
+  uniformity  Int?
+  spreadMv    Int?
+  telemetry   Json?
+  tests       Json
+  disclosure  Json?
+  bin         Bytes
+  sha256      String
+  signature   String
+  keyId       String
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id])
+  userId      String
+
+  @@index([bpan, createdAt])
+  @@index([assetId, createdAt])
+  @@index([userId, createdAt])
+}
+
+model Order {
+  id                String      @id @default(cuid())
+  user              User        @relation(fields: [userId], references: [id])
+  userId            String
+  planId            String
+  credits           Int
+  amountPaise       Int
+  razorpayOrderId   String      @unique
+  razorpayPaymentId String?
+  status            OrderStatus @default(CREATED)
+  createdAt         DateTime    @default(now())
+  paidAt            DateTime?
+}
+
+model CreditEntry {
+  id        String       @id @default(cuid())
+  user      User         @relation(fields: [userId], references: [id])
+  userId    String
+  delta     Int
+  reason    LedgerReason
+  ref       String?
+  createdAt DateTime     @default(now())
+
+  @@index([userId, createdAt])
+}
+
+/// A Zipsure field agent (laptop or Raspberry Pi; later the Android app) paired to one account.
+model Agent {
+  id         String    @id @default(cuid())
+  user       User      @relation(fields: [userId], references: [id])
+  userId     String
+  name       String
+  platform   String?
+  version    String?
+  tokenHash  String    @unique // SHA-256 of the bearer token; the token itself is shown once to the agent
+  lastSeenAt DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+  jobs       Job[]
+}
+
+/// Short-lived code typed into the agent to pair it.
+model PairingCode {
+  code      String    @id
+  user      User      @relation(fields: [userId], references: [id])
+  userId    String
+  expiresAt DateTime
+  usedAt    DateTime?
+}
+
+/// One on-site test, queued from the web app and run by an agent.
+model Job {
+  id           String    @id @default(cuid())
+  user         User      @relation(fields: [userId], references: [id])
+  userId       String
+  agent        Agent     @relation(fields: [agentId], references: [id])
+  agentId      String
+  productType  String
+  assetId      String
+  siteName     String
+  /// Targets and scope the agent may touch: private addresses only, checked again by the agent.
+  scope        Json
+  inputs       Json
+  status       JobStatus @default(QUEUED)
+  error        String?
+  observations Json?
+  report       Report?   @relation(fields: [reportId], references: [id])
+  reportId     String?   @unique
+  createdAt    DateTime  @default(now())
+  startedAt    DateTime?
+  finishedAt   DateTime?
+
+  @@index([agentId, status])
+  @@index([userId, createdAt])
+}

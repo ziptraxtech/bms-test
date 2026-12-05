@@ -1,0 +1,45 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-grotesk), var(--font-inter), sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+
+  --color-cobalt-50: #eef2ff;
+  --color-cobalt-100: #dfe6ff;
+  --color-cobalt-200: #bccbff;
+  --color-cobalt-500: #3a63ff;
+  --color-cobalt-600: #1240e0;
+  --color-cobalt-700: #0d32b4;
+  --color-cobalt-900: #0a1a5c;
+
+  --color-ink: #0b0d12;
+  --color-muted: #5a6172;
+  --color-line: #d6dcef;
+  --color-surface: #f6f8ff;
+
+  --color-fail: #d92d20;
+  --color-fail-bg: #fdecea;
+  --color-warn: #a15c00;
+  --color-warn-bg: #fff4e0;
+  --color-pass: #0b6b4a;
+  --color-pass-bg: #e6f5ef;
+}
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; }
+  body { @apply bg-white text-ink antialiased; font-feature-settings: "cv11", "ss01"; }
+  h1, h2, h3 { @apply font-display tracking-tight; text-wrap: balance; }
+  :focus-visible { outline: 3px solid var(--color-cobalt-500); outline-offset: 2px; }
+  input, select, textarea { font-size: 16px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .animate-in { animation: rise 0.35s ease both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+}
+
+@media print {
+  aside, nav, .no-print { display: none !important; }
+  main { padding: 0 !important; }
+}
