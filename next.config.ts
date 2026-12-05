@@ -1,10 +1,14 @@
 import type { NextConfig } from "next";
 
-const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "/cybersafe";
+// Vercel builds (VERCEL=1) serve the app at the domain root; elsewhere it defaults to /cybersafe.
+// NEXT_PUBLIC_BASE_PATH, when set, always wins.
+const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? (process.env.VERCEL ? "" : "/cybersafe");
 
 const nextConfig: NextConfig = {
   // Served as https://zipsureai.com/cybersafe behind the main site's load balancer or proxy.
   basePath,
+  // Inline the resolved value so src/lib/paths.ts (server and client) uses the same base path.
+  env: { NEXT_PUBLIC_BASE_PATH: basePath },
   output: "standalone",
   poweredByHeader: false,
   async headers() {
