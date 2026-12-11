@@ -14,5 +14,5 @@ export async function POST(req: Request) {
   if (!order || order.userId !== user.id) return NextResponse.json({ error: "Order not found." }, { status: 404 });
   if (!verifyCheckoutSignature(orderId, paymentId, sig)) return NextResponse.json({ error: "Payment signature did not verify." }, { status: 400 });
   await fulfilOrder(orderId, paymentId);
-  return NextResponse.json({ ok: true, credits: order.credits });
+  return NextResponse.json({ ok: true, kind: order.kind, credits: order.credits, reportId: order.reportId });
 }

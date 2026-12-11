@@ -16,7 +16,7 @@ const STEPS = ["Pack", "Authorization", "Connect & run", "Review & issue"];
 const emptyDisclosure: Disclosure = { chipset: "", profiles: "", services: "", pairingMethod: "", commands: "" };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export function TestWizard({ credits, unlimited }: { credits: number; unlimited: boolean }) {
+export function TestWizard({ allowance }: { allowance: { canRun: boolean; note: string } }) {
   const router = useRouter();
   const [step, setStep] = useState(0);
 
@@ -57,7 +57,7 @@ export function TestWizard({ credits, unlimited }: { credits: number; unlimited:
     setRunError(""); setObs(null); setLog([]); setRunning(true);
     try {
       if (live) {
-        if (!unlimited && credits < 1) throw new Error("No live-test credits left. Buy a plan under Plans & credits.");
+        if (!allowance.canRun) throw new Error(allowance.note);
         const o = await runBleSession({
           log: addLog,
           step: setCurrent,
@@ -181,7 +181,7 @@ export function TestWizard({ credits, unlimited }: { credits: number; unlimited:
             <fieldset className="space-y-2" disabled={running}>
               <legend className="sr-only">Connection source</legend>
               <SourceOption value="ble" current={source} onChange={setSource} icon={<Bluetooth size={18} />} title="Live BMS over Bluetooth"
-                detail={bluetoothSupported() ? `Uses 1 credit when issued · ${unlimited ? "admin: unlimited" : `${credits} left`}` : "Not supported in this browser. Use Chrome or Edge."} />
+                detail={bluetoothSupported() ? allowance.note : "Not supported in this browser. Use Chrome or Edge."} />
               {SIM_PROFILES.map((p) => (
                 <SourceOption key={p.id} value={`sim:${p.id}`} current={source} onChange={setSource} icon={<FlaskConical size={18} />} title={`Simulator · ${p.label}`} detail={`${p.summary} · free`} />
               ))}
@@ -233,7 +233,7 @@ export function TestWizard({ credits, unlimited }: { credits: number; unlimited:
             {obs.telemetry?.cells.length ? <div className="mt-5"><CellBars cells={obs.telemetry.cells} outliers={evaluation.uniformity.outliers} /></div> : null}
           </Card>
           <Card title="Issue the report">
-            <p className="text-[15px] text-muted">The server re-checks the observations, grades them, signs a ZSR2 binary report with Zipsure&apos;s Ed25519 key, and stores it against this BPAN. {obs.simulated || unlimited ? "No credit is used." : "1 credit will be used."}</p>
+            <p className="text-[15px] text-muted">The server re-checks the observations, grades them, signs a binary report with Zipsure&apos;s Ed25519 key, and stores it against this BPAN. {obs.simulated ? "Simulator runs are free." : allowance.note}</p>
             <div className="mt-4"><Notice tone="warn">A FIT result is a pre-compliance finding, not type approval and not an entry in the government Battery Aadhaar registry.</Notice></div>
             {issueError && <div className="mt-4"><Notice tone="fail">{issueError}</Notice></div>}
             <Button className="mt-5 w-full" onClick={issue} disabled={issuing}><Check size={18} aria-hidden /> {issuing ? "Signing and saving…" : "Issue signed report"}</Button>

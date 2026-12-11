@@ -4,6 +4,9 @@
   zipsure-agent run [--once] [--yes]          poll for jobs and run them
   zipsure-agent scan --scope 192.168.1.0/24 --targets 192.168.1.20 --out obs.json   offline scan, no server
   zipsure-agent lab                           start mock site devices on 127.0.0.2 / 127.0.0.3
+  zipsure-agent can-capture --iface can0 --bitrate 250000 --seconds 120   listen-only CAN capture
+  zipsure-agent can-analyze --file zeflash-export.log --bitrate 250000    analyse a capture offline
+  zipsure-agent can-demo --vehicle ebus --out demo.log                    simulated capture for training
   zipsure-agent status                        show pairing and last contact
 """
 import argparse
@@ -13,6 +16,9 @@ import sys
 import time
 
 from . import VERSION, api, lab as labmod
+from .can import analyze as can_analyze, bus as can_bus, simulate as can_sim
+from .can.frames import parse_candump, write_candump
+from .can.runner import run_vehicle_job
 from .runner import run_job
 from .scope import ScopeError
 
@@ -23,9 +29,14 @@ def _confirm(job: dict, assume_yes: bool) -> bool:
     print("\n=== Zipsure test job ===")
     print(f"  Product : {job['productType']}")
     print(f"  Asset   : {job['assetId']}  at  {job['siteName']}")
-    print(f"  Scope   : {job['scope']['scope']}")
-    print(f"  Targets : {', '.join(job['scope'].get('targets', [])) or 'none named'}")
-    print("  Probes are read-only: no writes, no password guessing.")
+    if "can" in job["scope"]:
+        c = job["scope"]["can"]
+        print(f"  CAN     : {c.get('source')} {c.get('iface', '')} {c.get('bitrate')} bit/s, {c.get('seconds', '-')} s listen-only")
+        print(f"  Diag    : {'on-site read-only requests after a second confirmation' if c.get('active') else 'none (listen only)'}")
+    else:
+        print(f"  Scope   : {job['scope']['scope']}")
+        print(f"  Targets : {', '.join(job['scope'].get('targets', [])) or 'none named'}")
+        print("  Probes are read-only: no writes, no password guessing.")
     if assume_yes:
         return True
     try:
@@ -68,10 +79,11 @@ def cmd_run(a):
                 print("Declined; the job is cancelled.")
             else:
                 try:
-                    obs = run_job(job, lab=a.lab)
+                    obs = (run_vehicle_job(job, capture_file=a.capture or "", assume_yes=a.yes) if job["productType"] == "vehicle_can"
+                           else run_job(job, lab=a.lab))
                     res = api.call(cfg["server"], path, cfg["token"], body={"observations": obs}, timeout=60)
                     print(f"Report {res.get('reportId')} issued: {res.get('verdict')} (grade {res.get('grade')})")
-                except ScopeError as e:
+                except (ScopeError, ValueError, OSError, RuntimeError) as e:
                     api.call(cfg["server"], path, cfg["token"], body={"error": f"Scope refused by agent: {e}"})
                     print(f"! Scope refused: {e}")
                 except api.ApiError as e:
@@ -90,6 +102,34 @@ def cmd_scan(a):
     with open(a.out, "w") as f:
         json.dump(obs, f, indent=2)
     print(f"Saved {a.out}")
+
+
+def cmd_can_capture(a):
+    lo = can_bus.listen_only_state(a.iface)
+    if lo is False:
+        sys.exit(f"{a.iface} is not listen-only. Run: sudo ip link set {a.iface} type can bitrate {a.bitrate} listen-only on")
+    b = can_bus.SocketCANBus(a.iface)
+    frames = can_bus.capture(b, a.seconds)
+    b.close()
+    with open(a.out, "w") as f:
+        f.write(write_candump(frames))
+    print(f"Saved {len(frames)} frames to {a.out}")
+
+
+def cmd_can_analyze(a):
+    with open(a.file, encoding="utf-8", errors="replace") as f:
+        frames = parse_candump(f.read())
+    obs = can_analyze.analyze(frames, a.bitrate, True if a.listen_only else None, "file")
+    with open(a.out, "w") as f:
+        json.dump(obs, f, indent=2)
+    print(f"{obs['frames']} frames, {obs['protocol']}, {obs['ecuCount']} ECUs, bus load {obs['busLoadPct']}%. Saved {a.out}")
+
+
+def cmd_can_demo(a):
+    frames = can_sim.ebus(a.seconds, insecure=not a.secure) if a.vehicle == "ebus" else can_sim.car(a.seconds, gateway=a.secure)
+    with open(a.out, "w") as f:
+        f.write(write_candump(frames))
+    print(f"Wrote a SIMULATED {a.vehicle} capture ({len(frames)} frames) to {a.out}")
 
 
 def cmd_lab(a):
@@ -115,12 +155,23 @@ def main(argv=None):
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("pair"); s.add_argument("--server", required=True); s.add_argument("--code", required=True); s.add_argument("--name"); s.set_defaults(f=cmd_pair)
     s = sub.add_parser("run"); s.add_argument("--once", action="store_true"); s.add_argument("--yes", action="store_true", help="skip the on-site confirmation prompt")
+    s.add_argument("--capture", help="capture file for vehicle jobs that analyse an export (Zeflash or logger)")
     s.add_argument("--lab", action="store_true", help=argparse.SUPPRESS); s.set_defaults(f=cmd_run)
     s = sub.add_parser("scan"); s.add_argument("--product", choices=["ev_charger", "bess_ems"], default="ev_charger")
     s.add_argument("--scope", required=True); s.add_argument("--targets", default=""); s.add_argument("--asset")
     s.add_argument("--out", default="observations.json"); s.add_argument("--yes", action="store_true"); s.add_argument("--no-radio", action="store_true")
     s.add_argument("--lab", action="store_true", help="allow 127.0.0.0/8 (lab devices only)"); s.set_defaults(f=cmd_scan)
     s = sub.add_parser("lab"); s.set_defaults(f=cmd_lab)
+    s = sub.add_parser("can-capture", help="listen-only capture to a candump file")
+    s.add_argument("--iface", default="can0"); s.add_argument("--bitrate", type=int, default=500000); s.add_argument("--seconds", type=float, default=120)
+    s.add_argument("--out", default="capture.log"); s.set_defaults(f=cmd_can_capture)
+    s = sub.add_parser("can-analyze", help="analyse a candump file (e.g. a Zeflash export)")
+    s.add_argument("--file", required=True); s.add_argument("--bitrate", type=int, default=500000)
+    s.add_argument("--listen-only", action="store_true", help="the capture was taken in listen-only mode"); s.add_argument("--out", default="can-observations.json")
+    s.set_defaults(f=cmd_can_analyze)
+    s = sub.add_parser("can-demo", help="write a simulated capture for training")
+    s.add_argument("--vehicle", choices=["ebus", "car"], default="ebus"); s.add_argument("--secure", action="store_true")
+    s.add_argument("--seconds", type=float, default=30); s.add_argument("--out", default="demo.log"); s.set_defaults(f=cmd_can_demo)
     s = sub.add_parser("status"); s.set_defaults(f=cmd_status)
     a = p.parse_args(argv)
     try:

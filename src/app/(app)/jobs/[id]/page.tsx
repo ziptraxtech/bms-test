@@ -12,7 +12,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
   const { id } = await params;
   const job = await prisma.job.findUnique({ where: { id }, include: { agent: { select: { name: true, lastSeenAt: true } } } });
   if (!job || (job.userId !== user.id && user.role !== "ADMIN")) notFound();
-  const scope = job.scope as { scope: string; targets: string[] };
+  const scope = job.scope as { scope?: string; targets?: string[]; can?: { source: string; iface: string; bitrate: number; seconds: number; active: boolean } };
   const p = productOf(job.productType);
 
   return (
@@ -25,8 +25,13 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
         <Card title="Test details">
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-1.5 text-[15px]">
             <dt className="text-muted">Agent</dt><dd>{job.agent.name}</dd>
-            <dt className="text-muted">Scope</dt><dd className="font-mono text-[13px]">{scope.scope}</dd>
-            <dt className="text-muted">Targets</dt><dd className="font-mono text-[13px]">{scope.targets.join(", ") || "none named"}</dd>
+            {scope.can ? <>
+              <dt className="text-muted">CAN</dt><dd className="font-mono text-[13px]">{scope.can.source === "file" ? "imported capture" : `${scope.can.iface}, ${scope.can.seconds} s`} · {scope.can.bitrate / 1000} kbit/s · listen-only</dd>
+              <dt className="text-muted">Diagnostics</dt><dd>{scope.can.active ? "On-site read-only requests, after a second confirmation" : "None"}</dd>
+            </> : <>
+              <dt className="text-muted">Scope</dt><dd className="font-mono text-[13px]">{scope.scope}</dd>
+              <dt className="text-muted">Targets</dt><dd className="font-mono text-[13px]">{scope.targets?.join(", ") || "none named"}</dd>
+            </>}
             <dt className="text-muted">Checks</dt><dd>{p.tests.length} · {p.standard}</dd>
           </dl>
         </Card>

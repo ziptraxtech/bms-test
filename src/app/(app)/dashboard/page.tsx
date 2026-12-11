@@ -2,6 +2,7 @@ import Link from "next/link";
 import { BatteryCharging, QrCode } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { liveTestAllowance } from "@/lib/entitlements";
 import { productOf } from "@/lib/products";
 import { Card, Empty, LinkButton, PageHeader, Stat, VerdictBadge, fmtDate } from "@/components/ui";
 
@@ -20,13 +21,16 @@ export default async function Dashboard() {
   ]);
   const count = (v: string) => byVerdict.find((x) => x.verdict === v)?._count ?? 0;
 
+  const allowance = await liveTestAllowance(user);
   return (
     <>
       <PageHeader title={`Hello, ${user.name.split(" ")[0]}`} subtitle={admin ? "Admin view: figures cover every account." : "Your testing at a glance."}
         actions={<><LinkButton href="/verify" variant="secondary"><QrCode size={18} aria-hidden /> Verify</LinkButton><LinkButton href="/tests/new"><BatteryCharging size={18} aria-hidden /> New test</LinkButton></>} />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Live-test credits" value={admin ? "∞" : user.credits} note={<Link className="font-semibold text-cobalt-600" href="/billing">Buy more</Link>} />
+        {admin || user.credits > 0
+          ? <Stat label="Live-test credits" value={admin ? "∞" : user.credits} note={<Link className="font-semibold text-cobalt-600" href="/billing">Buy more</Link>} />
+          : <Stat label="Free wireless test" value={allowance.freeLeft ? "Available" : "Used"} note={<>One per account · <Link className="font-semibold text-cobalt-600" href="/billing">buy credits</Link></>} />}
         <Stat label="Live reports" value={live} note={`${total - live} simulator runs`} />
         <Stat label="Unfit packs" value={count("UNFIT")} note="Failed at least one access or command check" />
         <Stat label="Fit packs" value={count("FIT")} note={`${count("CONDITIONAL")} conditional`} />

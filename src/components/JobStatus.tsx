@@ -9,7 +9,7 @@ type S = { status: "QUEUED" | "RUNNING" | "DONE" | "FAILED" | "CANCELLED"; error
 
 const STEPS = [
   { key: "QUEUED", label: "Waiting for the agent", detail: "The agent picks the test up within about 10 seconds of being online." },
-  { key: "RUNNING", label: "Testing on site", detail: "Tester confirmed on site. Scanning the network, then Wi-Fi and Bluetooth. Usually 1–3 minutes." },
+  { key: "RUNNING", label: "Testing on site", detail: "Tester confirmed on site; the agent is running the test. Usually 1–3 minutes, or the capture length you set." },
   { key: "DONE", label: "Report issued", detail: "Graded, signed and stored." },
 ] as const;
 

@@ -1,4 +1,7 @@
-// Creates the first admin account from SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD.
+// Creates the first admin account from SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD (email + password sign-in).
+// An existing account with that email is promoted to admin; its password is left as it is.
+// The admin still completes /onboarding (mobile number, EV details) on first sign-in, like everyone else.
+// Emails in ADMIN_EMAILS also become admins when they complete onboarding.
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 

@@ -6,8 +6,8 @@ const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 const grotesk = Space_Grotesk({ subsets: ["latin"], variable: "--font-grotesk", weight: ["500", "600", "700"] });
 
 export const metadata: Metadata = {
-  title: { default: "Zipsure CyberSafe · Wireless security testing", template: "%s · Zipsure CyberSafe" },
-  description: "Wireless EV BMS security testing aligned to AIS-156 Clause 6.12, with signed fitness reports linked to the Battery Pack Aadhaar.",
+  title: { default: "ZipsureAI CyberSafe · Energy device security testing", template: "%s · ZipsureAI CyberSafe" },
+  description: "Security testing and standards-mapped audit reports for EV batteries, chargers, BESS sites and vehicles, for owners and businesses.",
 };
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#1240e0" };

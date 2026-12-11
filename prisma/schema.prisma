@@ -3,8 +3,11 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  // Neon: DATABASE_URL is the pooled connection (host contains "-pooler"), used by the app at runtime.
+  // DIRECT_URL is the direct (unpooled) connection, used by `prisma migrate` / `db push`.
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 enum Role {
@@ -39,13 +42,24 @@ enum LedgerReason {
   REFUND
 }
 
+/// A CyberSafe account. Sign-in is by email and password for now (passwordHash); clerkId is reserved for the
+/// planned move to Clerk. The profile below is completed on /onboarding before any test, including the free one.
 model User {
   id           String        @id @default(cuid())
+  clerkId      String?       @unique // set once Clerk sign-in is enabled
   email        String        @unique
+  passwordHash String?       // email + password sign-in (null for Clerk-only accounts)
   name         String
   organisation String?
-  passwordHash String
+  phone        String?       @unique // E.164, e.g. +919876543210. One account per mobile number.
+  phoneVerified Boolean      @default(false) // true once the number is confirmed (SMS verification comes with Clerk)
+  evBrand      String?
+  evModel      String?
+  onboardedAt  DateTime?
   role         Role          @default(USER)
+  accountType  String        @default("individual") // individual (B2C) | business (B2B)
+  companyName  String?
+  gstin        String?
   credits      Int           @default(0)
   createdAt    DateTime      @default(now())
   reports      Report[]
@@ -54,12 +68,16 @@ model User {
   agents       Agent[]
   jobs         Job[]
   pairingCodes PairingCode[]
+  subscriptions Subscription[]
+  auditUnlocks AuditUnlock[]
 }
 
 /// One fitness report. `bin` is the signed ZSR file exactly as issued.
 model Report {
   id          String   @id // ZS + 10 chars, printed in the QR
-  productType String   @default("bms") // bms | ev_charger | bess_ems
+  productType String   @default("bms") // bms | ev_charger | bess_ems | vehicle_can
+  tier        String   @default("full") // free = the account's one-time free wireless test (limited until unlocked) | full
+  trialPhone  String?  // mobile number that used the free test, so a new account on the same number can't repeat it
   assetId     String   // BPAN for battery packs; serial or site asset ID otherwise
   bpan        String?  // Battery Pack Aadhaar Number, 21 chars (battery packs only)
   siteName    String?
@@ -92,6 +110,8 @@ model Report {
 
 model Order {
   id                String      @id @default(cuid())
+  kind              String      @default("credits") // credits | annual | audit
+  reportId          String?     // for kind = audit
   user              User        @relation(fields: [userId], references: [id])
   userId            String
   planId            String
@@ -164,4 +184,31 @@ model Job {
 
   @@index([agentId, status])
   @@index([userId, createdAt])
+}
+
+/// An annual plan. Several rows per user when renewed; the active one has startsAt <= now < endsAt.
+model Subscription {
+  id        String   @id @default(cuid())
+  user      User     @relation(fields: [userId], references: [id])
+  userId    String
+  planId    String
+  status    String   @default("ACTIVE") // ACTIVE | CANCELLED
+  startsAt  DateTime
+  endsAt    DateTime
+  orderId   String?  @unique // null when granted by an admin against an invoice
+  createdAt DateTime @default(now())
+
+  @@index([userId, endsAt])
+}
+
+/// One audit report bought on its own.
+model AuditUnlock {
+  id        String   @id @default(cuid())
+  user      User     @relation(fields: [userId], references: [id])
+  userId    String
+  reportId  String
+  orderId   String?
+  createdAt DateTime @default(now())
+
+  @@unique([userId, reportId])
 }

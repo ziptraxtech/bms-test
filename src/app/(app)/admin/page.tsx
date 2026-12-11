@@ -2,7 +2,7 @@ import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { planById, rupees } from "@/lib/plans";
 import { adminSetRole } from "../../actions";
-import { GrantForm } from "@/components/GrantForm";
+import { GrantForm, GrantPlanForm } from "@/components/GrantForm";
 import { Card, Input, PageHeader, Stat, fmtDate } from "@/components/ui";
 
 export const metadata = { title: "Admin" };
@@ -13,9 +13,9 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
   const since = new Date(Date.now() - 30 * 864e5);
   const [users, orders, liveTests, revenue] = await Promise.all([
     prisma.user.findMany({
-      where: q ? { OR: [{ email: { contains: q, mode: "insensitive" } }, { name: { contains: q, mode: "insensitive" } }, { organisation: { contains: q, mode: "insensitive" } }] } : {},
+      where: q ? { OR: [{ email: { contains: q, mode: "insensitive" } }, { name: { contains: q, mode: "insensitive" } }, { organisation: { contains: q, mode: "insensitive" } }, { phone: { contains: q.replace(/\s/g, "") } }, { evBrand: { contains: q, mode: "insensitive" } }] } : {},
       orderBy: { createdAt: "desc" }, take: 50,
-      select: { id: true, name: true, email: true, organisation: true, role: true, credits: true, createdAt: true, _count: { select: { reports: true } } },
+      select: { id: true, name: true, email: true, organisation: true, accountType: true, gstin: true, role: true, credits: true, createdAt: true, phone: true, phoneVerified: true, evBrand: true, evModel: true, _count: { select: { reports: true } } },
     }),
     prisma.order.findMany({ where: { status: "PAID" }, orderBy: { paidAt: "desc" }, take: 10, include: { user: { select: { email: true } } } }),
     prisma.report.count({ where: { simulated: false, createdAt: { gte: since } } }),
@@ -34,14 +34,14 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
       <Card className="mt-6" title="Accounts" action={<form><Input name="q" defaultValue={q} placeholder="Search name, email, organisation" aria-label="Search accounts" className="w-64" /></form>}>
         <div className="-mx-5 overflow-x-auto">
           <table className="w-full min-w-[760px] text-[15px]">
-            <thead className="text-left text-[13px] text-muted"><tr><th className="px-5 py-2 font-medium">Account</th><th className="px-5 py-2 font-medium">Reports</th><th className="px-5 py-2 text-right font-medium">Credits</th><th className="px-5 py-2 font-medium">Add credits</th><th className="px-5 py-2 font-medium">Role</th></tr></thead>
+            <thead className="text-left text-[13px] text-muted"><tr><th className="px-5 py-2 font-medium">Account</th><th className="px-5 py-2 font-medium">Reports</th><th className="px-5 py-2 text-right font-medium">Credits</th><th className="px-5 py-2 font-medium">Add credits / annual plan</th><th className="px-5 py-2 font-medium">Role</th></tr></thead>
             <tbody className="divide-y divide-line">
               {users.map((u) => (
                 <tr key={u.id}>
-                  <td className="px-5 py-3"><span className="block font-medium">{u.name}</span><span className="block text-sm text-muted">{u.email}{u.organisation && ` · ${u.organisation}`}</span></td>
+                  <td className="px-5 py-3"><span className="block font-medium">{u.name}</span><span className="block text-sm text-muted">{u.email}{u.organisation && ` · ${u.organisation}`} · {u.accountType === "business" ? "Business" : "Individual"}{u.gstin ? ` · GSTIN ${u.gstin}` : ""}</span><span className="block text-sm text-muted">{u.phone ?? "No mobile"}{u.phone && (u.phoneVerified ? " ✓ verified" : " (unverified)")} · {u.evBrand ? `${u.evBrand} ${u.evModel ?? ""}` : "No EV on file"}</span></td>
                   <td className="px-5 py-3 tabular-nums">{u._count.reports}</td>
                   <td className="px-5 py-3 text-right font-display font-bold tabular-nums">{u.role === "ADMIN" ? "∞" : u.credits}</td>
-                  <td className="px-5 py-3"><GrantForm userId={u.id} /></td>
+                  <td className="space-y-2 px-5 py-3"><GrantForm userId={u.id} /><GrantPlanForm userId={u.id} /></td>
                   <td className="px-5 py-3">
                     {u.id === me.id ? <span className="text-sm text-muted">You (admin)</span> : (
                       <form action={adminSetRole}>

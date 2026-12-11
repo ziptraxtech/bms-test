@@ -10,7 +10,7 @@ import type { ProductDef } from "@/lib/products";
 
 interface AgentOpt { id: string; name: string; online: boolean }
 
-export function SiteTestForm({ product, agents, credits, unlimited }: { product: ProductDef; agents: AgentOpt[]; credits: number; unlimited: boolean }) {
+export function SiteTestForm({ product, agents, allowance }: { product: ProductDef; agents: AgentOpt[]; allowance: { canRun: boolean; note: string } }) {
   const router = useRouter();
   const charger = product.id === "ev_charger";
   const [f, setF] = useState({
@@ -111,7 +111,7 @@ export function SiteTestForm({ product, agents, credits, unlimited }: { product:
           </Field>
           <p className={cx("mt-3 flex gap-2 text-sm", "text-muted")}><ShieldAlert size={16} className="mt-0.5 shrink-0" aria-hidden />
             The agent only touches the addresses above, refuses public IPs, never writes to a device and never tries passwords. The tester confirms on site before it starts.</p>
-          <p className="mt-2 text-sm text-muted">{unlimited ? "Admin: no credit used." : `Uses 1 credit when the report is issued · ${credits} left.`}</p>
+          <p className="mt-2 text-sm text-muted">{allowance.note}</p>
           {err && <div className="mt-4"><Notice tone="fail">{err}</Notice></div>}
           <Button className="mt-4 w-full" onClick={submit} disabled={busy || !f.authorised || !f.assetId || !f.siteName || !f.scope || !!scopeMsg}>
             <Send size={18} aria-hidden /> {busy ? "Queuing…" : "Queue the on-site test"}

@@ -11,9 +11,9 @@ export async function PublicShell({ children }: { children: React.ReactNode }) {
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3 sm:px-6">
           <Link href="/" className="flex items-center gap-2.5">
             <span className="grid h-9 w-9 place-items-center rounded-lg bg-cobalt-600 text-white"><ShieldCheck size={20} aria-hidden /></span>
-            <span className="font-display text-lg font-bold">Zipsure AI</span>
+            <span className="font-display text-lg font-bold">ZipsureAI CyberSafe</span>
           </Link>
-          {user ? <LinkButton href="/dashboard" variant="secondary">Dashboard</LinkButton> : <LinkButton href="/login" variant="ghost">Sign in</LinkButton>}
+          {user ? <LinkButton href="/dashboard" variant="secondary">Dashboard</LinkButton> : <LinkButton href="/sign-in" variant="ghost">Sign in</LinkButton>}
         </div>
       </header>
       <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">{children}</main>

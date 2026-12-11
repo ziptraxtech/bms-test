@@ -11,6 +11,13 @@ const nextConfig: NextConfig = {
   env: { NEXT_PUBLIC_BASE_PATH: basePath },
   output: "standalone",
   poweredByHeader: false,
+  // Old sign-in addresses, kept working.
+  async redirects() {
+    return [
+      { source: "/login", destination: "/sign-in", permanent: true },
+      { source: "/signup", destination: "/sign-up", permanent: true },
+    ];
+  },
   async headers() {
     return [
       {

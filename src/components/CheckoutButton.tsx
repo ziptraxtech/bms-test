@@ -19,7 +19,9 @@ function loadCheckout(): Promise<void> {
   });
 }
 
-export function CheckoutButton({ planId, label, primary }: { planId: string; label: string; primary?: boolean }) {
+type Purchase = { kind: "credits" | "annual"; planId: string } | { kind: "audit"; reportId: string };
+
+export function CheckoutButton({ purchase, label, primary }: { purchase: Purchase; label: string; primary?: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
@@ -27,7 +29,7 @@ export function CheckoutButton({ planId, label, primary }: { planId: string; lab
   async function buy() {
     setBusy(true); setMsg("");
     try {
-      const r = await fetch(withBase("/api/billing/order"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ planId }) });
+      const r = await fetch(withBase("/api/billing/order"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(purchase) });
       const o = await r.json();
       if (!r.ok) throw new Error(o.error);
       await loadCheckout();
@@ -37,7 +39,10 @@ export function CheckoutButton({ planId, label, primary }: { planId: string; lab
         handler: async (resp: Record<string, string>) => {
           const c = await fetch(withBase("/api/billing/confirm"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(resp) });
           const cb = await c.json().catch(() => ({}));
-          setMsg(c.ok ? `Payment received. ${cb.credits} credits added.` : cb.error || "Payment could not be confirmed. If you were charged, credits will be added automatically within a few minutes.");
+          setMsg(!c.ok ? cb.error || "Payment could not be confirmed. If you were charged, it will be applied automatically within a few minutes."
+            : cb.kind === "audit" ? "Payment received. Your audit report is ready."
+            : cb.kind === "annual" ? `Payment received. Your plan is active and ${cb.credits} tests were added.`
+            : `Payment received. ${cb.credits} credits added.`);
           router.refresh();
         },
         modal: { ondismiss: () => setBusy(false) },

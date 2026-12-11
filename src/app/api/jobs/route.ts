@@ -2,17 +2,21 @@ import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { currentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { SiteJobSchema } from "@/lib/jobs";
+import { SiteJobSchema, VehicleJobSchema } from "@/lib/jobs";
+import { liveTestAllowance } from "@/lib/entitlements";
 
 /** Queue an on-site test for one of the user's agents. */
 export async function POST(req: Request) {
   const user = await currentUser();
   if (!user) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
   try {
-    const j = SiteJobSchema.parse(await req.json());
+    const body = await req.json();
+    if (body?.productType === "vehicle_can") return await createVehicleJob(user, body);
+    const j = SiteJobSchema.parse(body);
     const agent = await prisma.agent.findFirst({ where: { id: j.agentId, userId: user.id, revokedAt: null } });
     if (!agent) return NextResponse.json({ error: "That agent is not paired to your account." }, { status: 400 });
-    if (user.role !== "ADMIN" && user.credits < 1) return NextResponse.json({ error: "No live-test credits left. Buy a plan under Plans & credits." }, { status: 402 });
+    const allow = await liveTestAllowance(user, j.productType);
+    if (!allow.canRun) return NextResponse.json({ error: allow.note }, { status: 402 });
     const targets = j.targets.split(",").map((s) => s.trim()).filter(Boolean);
     const job = await prisma.job.create({
       data: {
@@ -31,4 +35,24 @@ export async function POST(req: Request) {
     console.error(e);
     return NextResponse.json({ error: "Could not queue the test." }, { status: 500 });
   }
+}
+
+async function createVehicleJob(user: { id: string; role: string; credits: number; name: string; accountType: string }, body: unknown) {
+  const v = VehicleJobSchema.parse(body);
+  const agent = await prisma.agent.findFirst({ where: { id: v.agentId, userId: user.id, revokedAt: null } });
+  if (!agent) return NextResponse.json({ error: "That agent is not paired to your account." }, { status: 400 });
+  const allow = await liveTestAllowance(user, "vehicle_can");
+  if (!allow.canRun) return NextResponse.json({ error: allow.note }, { status: 402 });
+  const job = await prisma.job.create({
+    data: {
+      userId: user.id, agentId: agent.id, productType: "vehicle_can", assetId: v.assetId, siteName: v.siteName,
+      // The agent reads only this block: listen-only capture settings, and whether on-site reads were requested.
+      scope: { can: { source: v.source, iface: v.iface, bitrate: v.bitrate, seconds: v.seconds, active: v.active, captureListenOnly: v.captureListenOnly } },
+      inputs: {
+        assetId: v.assetId, siteName: v.siteName, oem: v.oem, model: v.model, tester: v.tester || user.name,
+        vehicleType: v.vehicleType, accessPoint: v.accessPoint, defaultConfig: v.defaultConfig, disclosure: v.disclosure,
+      },
+    },
+  });
+  return NextResponse.json({ id: job.id }, { status: 201 });
 }

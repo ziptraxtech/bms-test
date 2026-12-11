@@ -9,6 +9,17 @@ import { reportUrl } from "@/lib/ids";
 import { CellBars } from "./CellBars";
 import { GradeTile, OutcomeBadge, VerdictBadge, fmtDate } from "./ui";
 import { ReportActions } from "./ReportActions";
+import { FREE_CHECKS } from "@/lib/plans";
+
+interface VehicleFindings {
+  agent: { version: string; platform: string }; source: string; interface: string; bitrate: number; listenOnly: boolean | null;
+  startedAt: string; durationS: number; frames: number; protocol: string; ecuCount: number; nonDiagIds: number; busLoadPct: number;
+  powertrainVisible: string[]; topIds: { id: string; count: number; periodMs: number | null; pgnName?: string; sa?: number }[];
+  j1939: { vin: string; componentId: string; conflicts: number[]; dm13Seen: boolean; dm1ActiveDtcs: number; claims: number };
+  diag: { sources: string[]; udsWriteServices: string[] };
+  active: null | { obdResponders: string[]; obdVin: string; udsVin: Record<string, string>; j1939Vin: string; framesSent: string[] };
+  errors: string[];
+}
 
 interface SiteFindings {
   agent: { version: string; platform: string }; scope: string; startedAt: string; finishedAt: string;
@@ -17,10 +28,13 @@ interface SiteFindings {
   errors: string[];
 }
 
-export async function ReportSheet({ report, history, publicView = false }: {
+export async function ReportSheet({ report, history, publicView = false, limited = false, unlockPrice = "" }: {
   report: Report;
   history: { id: string; verdict: Report["verdict"]; createdAt: Date }[];
   publicView?: boolean;
+  /** A free test that hasn't been unlocked: verdict plus the wireless checks (FREE_CHECKS); the rest are locked. */
+  limited?: boolean;
+  unlockPrice?: string;
 }) {
   const url = reportUrl(report.id);
   const qr = await QRCode.toString(url, { type: "svg", margin: 1, errorCorrectionLevel: "M", color: { dark: "#0b0d12", light: "#ffffff" } });
@@ -28,7 +42,9 @@ export async function ReportSheet({ report, history, publicView = false }: {
   const product = productOf(report.productType);
   const isBms = product.id === "bms";
   const t = isBms ? (report.telemetry as unknown as Telemetry | null) : null;
-  const site = isBms ? null : (report.telemetry as unknown as SiteFindings | null);
+  const details = isBms ? null : (report.telemetry as unknown as (SiteFindings & { kind?: string }) | null);
+  const veh = details?.kind === "vehicle" ? (details as unknown as VehicleFindings) : null;
+  const site = veh ? null : details;
   const u = uniformity(t?.cells);
   const fails = tests.filter((x) => x.outcome === "fail").length;
   const warns = tests.filter((x) => x.outcome === "warn").length;
@@ -39,7 +55,7 @@ export async function ReportSheet({ report, history, publicView = false }: {
       <header className="flex flex-wrap items-start justify-between gap-3 bg-cobalt-600 px-6 py-5 text-white">
         <div>
           <p className="font-display text-xl font-bold">{isBms ? "Wireless BMS fitness report" : `${product.short} security report`}</p>
-          <p className="text-sm text-cobalt-100">Zipsure AI · {report.id} · {fmtDate(report.createdAt)}</p>
+          <p className="text-sm text-cobalt-100">ZipsureAI CyberSafe · {report.id} · {fmtDate(report.createdAt)}</p>
         </div>
         <p className="text-sm text-cobalt-100">{isBms ? `AIS-156 Cl. 6.12 pre-compliance · Category ${report.category}` : product.standard}</p>
       </header>
@@ -68,8 +84,12 @@ export async function ReportSheet({ report, history, publicView = false }: {
             </dl>
           </div>
           <div className="text-center">
-            <div className="mx-auto w-44 rounded-lg border border-line bg-white p-2 [&_svg]:h-auto [&_svg]:w-full" dangerouslySetInnerHTML={{ __html: qr }} />
-            <p className="mt-2 text-[13px] text-muted">Scan to open this record</p>
+            {limited ? (
+              <div className="mx-auto grid h-44 w-44 place-items-center rounded-lg border border-dashed border-line bg-surface p-3 text-[13px] text-muted">QR record appears when the full report is unlocked</div>
+            ) : <>
+              <div className="mx-auto w-44 rounded-lg border border-line bg-white p-2 [&_svg]:h-auto [&_svg]:w-full" dangerouslySetInnerHTML={{ __html: qr }} />
+              <p className="mt-2 text-[13px] text-muted">Scan to open this record</p>
+            </>}
           </div>
         </section>
 
@@ -78,21 +98,52 @@ export async function ReportSheet({ report, history, publicView = false }: {
           <ul className="divide-y divide-line rounded-xl border border-line">
             {tests.map((x) => {
               const def = product.tests.find((d) => d.id === x.id);
+              const locked = limited && !(FREE_CHECKS[report.productType] ?? []).includes(x.id);
               return (
-                <li key={x.id} className="grid grid-cols-[2.75rem_minmax(0,1fr)_auto] gap-3 px-4 py-3">
+                <li key={x.id} className={`grid grid-cols-[2.75rem_minmax(0,1fr)_auto] gap-3 px-4 py-3 ${locked ? "bg-surface" : ""}`}>
                   <span className="font-display font-semibold text-muted">C{x.id}</span>
                   <span>
                     <span className="block font-medium">{def?.title}{def?.safetyCritical && <span className="ml-1.5 text-xs font-semibold text-fail">safety-critical</span>}</span>
-                    <span className="block text-[13px] text-muted">{x.note}</span>
+                    <span className="block text-[13px] text-muted">{locked ? "Result included in the full report." : x.note}</span>
                   </span>
-                  <OutcomeBadge outcome={x.outcome} />
+                  {locked ? <span className="self-start rounded-full border border-line px-2.5 py-0.5 text-xs font-semibold text-muted">Locked</span> : <OutcomeBadge outcome={x.outcome} />}
                 </li>
               );
             })}
           </ul>
         </section>
 
-        {site && (
+        {!limited && veh && (
+          <section>
+            <h2 className="mb-1 text-lg font-semibold">Bus findings</h2>
+            <p className="mb-3 text-[15px] text-muted">
+              {veh.source === "file" ? "Imported capture" : `Live capture on ${veh.interface}`}, {veh.listenOnly ? "listen-only" : "listen-only not confirmed"},
+              {" "}{veh.frames} frames over {veh.durationS} s at {veh.bitrate / 1000} kbit/s ({veh.protocol === "j1939" ? "SAE J1939" : veh.protocol === "mixed" ? "mixed 11/29-bit" : "11-bit CAN"}).
+              {" "}{veh.ecuCount} ECU(s), estimated bus load {veh.busLoadPct}%. Agent {veh.agent.version}.
+            </p>
+            <dl className="mb-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-1.5 text-[14px]">
+              {(veh.j1939.vin || veh.active?.obdVin || veh.active?.j1939Vin) && <><dt className="text-muted">VIN on bus</dt><dd className="font-mono">{veh.j1939.vin || veh.active?.obdVin || veh.active?.j1939Vin}</dd></>}
+              {veh.j1939.componentId && <><dt className="text-muted">Component ID</dt><dd>{veh.j1939.componentId}</dd></>}
+              {veh.powertrainVisible.length > 0 && <><dt className="text-muted">Drivetrain traffic</dt><dd>{veh.powertrainVisible.join(", ")}</dd></>}
+              {veh.j1939.dm1ActiveDtcs > 0 && <><dt className="text-muted">Active fault codes</dt><dd>{veh.j1939.dm1ActiveDtcs} (DM1)</dd></>}
+              {veh.active && <><dt className="text-muted">On-site reads</dt><dd className="font-mono text-[13px]">{veh.active.framesSent.join(", ") || "none sent"}</dd></>}
+            </dl>
+            <div className="overflow-x-auto rounded-xl border border-line">
+              <table className="w-full min-w-[520px] text-[14px]">
+                <thead className="bg-surface text-left text-[13px] text-muted"><tr><th className="px-4 py-2 font-medium">CAN ID</th><th className="px-4 py-2 font-medium">Message</th><th className="px-4 py-2 text-right font-medium">Frames</th><th className="px-4 py-2 text-right font-medium">Period</th></tr></thead>
+                <tbody className="divide-y divide-line">
+                  {veh.topIds.map((t) => (
+                    <tr key={t.id}><td className="px-4 py-2 font-mono text-[13px]">{t.id}</td><td className="px-4 py-2">{t.pgnName || (t.sa !== undefined ? `PGN from SA ${t.sa}` : "—")}</td>
+                      <td className="px-4 py-2 text-right tabular-nums">{t.count}</td><td className="px-4 py-2 text-right tabular-nums">{t.periodMs ? `${t.periodMs} ms` : "—"}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {veh.errors.length > 0 && <p className="mt-2 text-sm text-warn">Agent notes: {veh.errors.join("; ")}</p>}
+          </section>
+        )}
+
+        {!limited && site && (
           <section>
             <h2 className="mb-1 text-lg font-semibold">Site findings</h2>
             <p className="mb-3 text-[15px] text-muted">
@@ -119,7 +170,7 @@ export async function ReportSheet({ report, history, publicView = false }: {
           </section>
         )}
 
-        {isBms && <section>
+        {!limited && isBms && <section>
           <h2 className="mb-1 text-lg font-semibold">Pack health</h2>
           {t?.cells?.length ? (
             <>
@@ -147,11 +198,20 @@ export async function ReportSheet({ report, history, publicView = false }: {
         <p className="rounded-r-lg border-l-4 border-fail bg-fail-bg/50 px-4 py-3 text-[13px]">
           {isBms ? <>Pre-compliance screening by Zipsure AI. Not a type-approval certificate, and not an entry in the government Battery Pack Aadhaar registry.
           AIS-156 physical tests (vibration, thermal shock, crush, short circuit, overcharge, immersion, thermal propagation and others) need an authorised test agency.</>
+          : veh ? <>Field assessment by Zipsure AI from one CAN capture point, using ISO 11898, SAE J1939, ISO 15765-4 / SAE J1979 and ISO 14229.
+          Not a type approval or a UN R155 / AIS-189 certification. The capture was passive; any on-site reads were whitelisted read-only requests, and nothing was written to an ECU.</>
           : <>On-site screening by Zipsure AI, from one network position at one point in time. Not a certification, a penetration test or a CEA cyber audit.
           No passwords were tried and nothing was written to any device; a pass means nothing was found from where the agent stood.</>}
         </p>
 
-        <ReportActions id={report.id} url={url} />
+        {limited ? (
+          <div className="no-print rounded-xl border border-cobalt-200 bg-cobalt-50 p-5">
+            <p className="font-display text-lg font-semibold">Free wireless test: limited results</p>
+            <p className="mt-1 text-[15px]">The verdict covers every check; this free report shows the wireless checks. Unlock the full report for {unlockPrice}: results for every check, the measured data, the signed report file,
+              a public QR record you can share with a buyer, insurer or service centre, and the standards-mapped audit report with fixes.</p>
+            <Link href={`/reports/${report.id}/audit`} className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-cobalt-600 px-4 font-semibold text-white hover:bg-cobalt-700">Unlock for {unlockPrice}</Link>
+          </div>
+        ) : <ReportActions id={report.id} url={url} />}
       </div>
     </article>
   );

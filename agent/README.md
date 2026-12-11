@@ -1,6 +1,6 @@
 # Zipsure field agent
 
-Runs Zipsure AI's on-site wireless and network tests for products a browser can't reach: **EV chargers** and **BESS / EMS sites under 50 MW**. It pairs to a Zipsure account, picks up tests queued in the web app, asks the tester on site to confirm, probes, and uploads what it saw. The server grades it and issues the signed report.
+Runs Zipsure AI's on-site tests for products a browser can't reach: **EV chargers**, **BESS / EMS sites under 50 MW**, and **EV cars and e-buses over CAN** (listen-only). It pairs to a Zipsure account, picks up tests queued in the web app, asks the tester on site to confirm, probes, and uploads what it saw. The server grades it and issues the signed report.
 
 Pure Python standard library (3.9+). Runs on a laptop (Linux, Windows, macOS) or a Raspberry Pi. Bluetooth scanning needs the optional `bleak` package.
 
@@ -26,6 +26,22 @@ Other commands: `zipsure-agent status`, `zipsure-agent scan --scope 192.168.1.0/
 
 It **never** writes to a device, tries passwords, sends exploit payloads, or scans outside the job's scope.
 
+## Vehicle CAN (cars, e-buses, trucks)
+
+Hardware: a CAN adapter on SocketCAN (Raspberry Pi CAN HAT or a USB-CAN adapter such as candleLight) on Linux. Put it in listen-only mode first; the agent refuses to capture otherwise:
+
+```bash
+sudo ip link set can0 down
+sudo ip link set can0 type can bitrate 250000 listen-only on    # 500000 for most cars' OBD-II
+sudo ip link set can0 up
+zipsure-agent run                                              # picks up the vehicle job queued in the web app
+zipsure-agent run --capture zeflash-export.log                 # for jobs that import a Zeflash or logger capture
+```
+
+Offline: `zipsure-agent can-capture --iface can0 --seconds 120 --out cap.log`, `zipsure-agent can-analyze --file cap.log --bitrate 250000 --listen-only`, and `zipsure-agent can-demo --vehicle ebus|car` for simulated training captures.
+
+Passive analysis decodes SAE J1939 (PGN, source address, address claims, DM1/DM13, multi-packet VIN and component ID) and 11/29-bit OBD-II / UDS traffic (ISO 15765-4), estimates bus load and flags timing anomalies. The optional on-site reads use only the whitelist in `zipsure_agent/can/diag.py`, after a second confirmation, and never in `--yes` mode. Zeflash: see `zeflash/README.md`.
+
 ## Files
 
 | File | Role |
@@ -36,6 +52,8 @@ It **never** writes to a device, tries passwords, sends exploit payloads, or sca
 | `zipsure_agent/runner.py` | Job → observations JSON |
 | `zipsure_agent/api.py` | Pairing, polling, upload; token stored with 0600 permissions |
 | `zipsure_agent/lab.py` | Mock "open" and "hardened" chargers on 127.0.0.2 / 127.0.0.3 |
+| `zipsure_agent/can/` | CAN: candump format, SocketCAN listen-only capture, J1939 decoding, passive analysis, whitelisted diagnostic reads, simulated buses |
+| `zeflash/` | ESP32-S3 TWAI listen-only reference and the capture contract for Zeflash |
 
 ## Tests
 

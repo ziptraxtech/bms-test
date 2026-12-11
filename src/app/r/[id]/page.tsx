@@ -4,6 +4,7 @@ import { REPORT_ID_RE } from "@/lib/ids";
 import { PublicShell } from "@/components/PublicShell";
 import { ReportSheet } from "@/components/ReportSheet";
 import { verifyBytes } from "@/lib/report/sign";
+import { reportIsFull } from "@/lib/entitlements";
 import { Notice } from "@/components/ui";
 
 // Public page opened from the QR code on a pack or a printed report.
@@ -17,6 +18,13 @@ export default async function PublicReport({ params }: { params: Promise<{ id: s
   if (!REPORT_ID_RE.test(id)) notFound();
   const report = await prisma.report.findUnique({ where: { id } });
   if (!report) notFound();
+  if (!(await reportIsFull(report))) {
+    return (
+      <PublicShell>
+        <Notice>This report hasn&apos;t been published by its owner. Ask them to unlock the full report to share its verified record.</Notice>
+      </PublicShell>
+    );
+  }
   const bin = new Uint8Array(report.bin);
   const genuine = verifyBytes(bin.slice(0, bin.length - 64), bin.slice(bin.length - 64));
   const history = await prisma.report.findMany({

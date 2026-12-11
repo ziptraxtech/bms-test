@@ -22,6 +22,9 @@ class _TCP(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
     daemon_threads = True
 
+    def handle_error(self, request, client_address):  # probes hang up early by design
+        pass
+
 
 class Telnet(socketserver.BaseRequestHandler):
     def handle(self):
@@ -85,6 +88,7 @@ def start() -> list:
     def serve(addr, port, handler, tls=None):
         srv = (http.server.ThreadingHTTPServer if issubclass(handler, http.server.BaseHTTPRequestHandler) else _TCP)((addr, port), handler)
         srv.daemon_threads = True
+        srv.handle_error = lambda *a: None
         if tls:
             ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             ctx.load_cert_chain(*tls)
