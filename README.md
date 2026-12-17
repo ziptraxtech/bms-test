@@ -11,7 +11,7 @@ Paid web app, for individuals (B2C) and businesses (B2B), that tests energy equi
 
 A browser can only do Bluetooth. Wi-Fi and network tests run in the field agent, a small Python program on a laptop or Raspberry Pi that pairs to an account and runs the tests queued in the web app. See `agent/README.md`.
 
-Built for Zipbolt Innovations Pvt. Ltd. Next.js 15 (App Router) · email sign-in (Clerk planned) · Neon Postgres + Prisma · Tailwind CSS 4 · Razorpay.
+Built for Zipbolt Innovations Pvt. Ltd. Next.js 15 (App Router) · Clerk (sign-in) · Neon Postgres + Prisma · Tailwind CSS 4 · Razorpay.
 
 > Results are **pre-compliance findings**, not type approval and not an entry in the government BPAN registry. AIS-156's physical tests need an authorised test agency. The pass/fail criteria are Zipsure's own; check them against the final MoRTH text before quoting compliance to customers.
 
@@ -20,7 +20,7 @@ Built for Zipbolt Innovations Pvt. Ltd. Next.js 15 (App Router) · email sign-in
 | Area | Route | Who |
 |---|---|---|
 | Landing + pricing | `/` | Public |
-| Sign in / sign up (email and password) | `/sign-in`, `/sign-up` | Public |
+| Sign in / sign up (Clerk, email verified by code) | `/sign-in`, `/sign-up` | Public |
 | Profile: mobile number, EV brand and model, account type | `/onboarding` (edit: `?edit=1`) | Signed in; required before any test, free or paid |
 | Dashboard | `/dashboard` | Signed in |
 | New test (4-step wizard) | `/tests/new` | Signed in |
@@ -129,11 +129,11 @@ Version 3 adds a product-type byte and a free-form asset ID; version 2 (battery-
 ## Run locally
 
 ```bash
-cp .env.example .env              # fill Neon DATABASE_URL + DIRECT_URL, AUTH_SECRET, ADMIN_EMAILS
+cp .env.example .env              # fill Neon DATABASE_URL + DIRECT_URL, Clerk keys, ADMIN_EMAILS
 npm install
 npm run keys:generate >> .env     # report-signing key pair (then tidy .env)
 npm run db:push                   # create tables in Neon (uses DIRECT_URL)
-SEED_ADMIN_EMAIL=you@zipsureai.com SEED_ADMIN_PASSWORD='a-long-password' npm run db:seed   # first admin
+npm run db:seed                   # optional: promote ADMIN_EMAILS that already have accounts
 npm run dev                       # http://localhost:3000
 npm test                          # BMS protocol, grading, BIN/signature, and charger/BESS grading on real agent output
 npm run test:agent                # agent: scope guard, parsers, probes against lab devices, CAN analysis and diagnostic whitelist
@@ -141,15 +141,11 @@ npm run test:agent                # agent: scope guard, parsers, probes against 
 
 Web Bluetooth works on `localhost` and on HTTPS origins only.
 
-### Accounts: email sign-in, profile in Neon
+### Accounts: Clerk sign-in, profile in Neon
 
-Sign-in is currently **email and password** (`src/lib/auth.ts`, a signed session cookie using `AUTH_SECRET`). Clerk is planned: switching only replaces `src/lib/auth.ts` and the `/sign-in` and `/sign-up` pages, since the rest of the app uses `currentUser` / `requireUser` / `requireAdmin`. `User.clerkId` is already in the schema (optional) for that move. The Clerk settings below apply once it is switched on.
+Every test, including the one-time free test, needs an account: sign in with **email via Clerk** (verified by a one-time code), then complete **/onboarding** with a **mobile number** (one account per number, stored as E.164), **EV brand and model**, and individual / business. Pages redirect to `/sign-in` or `/onboarding` until that is done (`requireUser`); API routes return 401 (`currentUser` only returns completed profiles); `chargeDecision()` refuses a test without a complete profile as a last check. The free test is counted per account **and** per mobile number (`Report.trialPhone`), so a new account on the same number can't take it again.
 
-Every test, including the one-time free test, needs an account: sign up with **email and password**, then complete **/onboarding** with a **mobile number** (one account per number, stored as E.164), **EV brand and model**, and individual / business. Pages redirect to `/sign-in` or `/onboarding` until that is done (`requireUser`); API routes return 401 (`currentUser` only returns completed profiles); `chargeDecision()` refuses a test without a complete profile as a last check. The free test is counted per account **and** per mobile number (`Report.trialPhone`), so a new account on the same number can't take it again.
-
-Mobile numbers are format-checked but not yet confirmed by SMS (`phoneVerified` stays false until Clerk's SMS verification is enabled).
-
-Clerk dashboard settings (for the planned switch):
+Clerk dashboard settings:
 1. **User & authentication → Email**: on, required, verify with email code. Password or email-code sign-in, your choice.
 2. **Phone number**: optional in Clerk. The app collects the number on /onboarding; if the user also verified it in Clerk, `phoneVerified` is set (shown to admins). Turn on "required" with SMS verification if you want every number verified (check Clerk's SMS coverage and pricing for India first).
 3. **Paths**: sign-in `/cybersafe/sign-in`, sign-up `/cybersafe/sign-up`, after sign-up `/cybersafe/onboarding` (already set by the env vars).
@@ -160,7 +156,7 @@ Neon: create a project (pick the region nearest your users), a database `cybersa
 
 ## Deploy on zipsureai.com (AWS EC2, next to Safe Scan)
 
-1. Database: Neon (above). Set `DATABASE_URL`, `DIRECT_URL` and `AUTH_SECRET`.
+1. Database: Neon (above). Set `DATABASE_URL` and `DIRECT_URL`. Clerk: set the keys and add `zipsureai.com` as the production domain in Clerk.
 2. Build and run: `docker build -t zipsure-bms . && docker run -d --env-file .env -p 3000:3000 zipsure-bms`, then `npx prisma migrate deploy` (or `db push`) once.
 3. Serve it at **https://zipsureai.com/cybersafe**: on the existing ALB add a listener rule for path `/cybersafe*` forwarding to this container's target group (or an Nginx `location /cybersafe { proxy_pass http://127.0.0.1:3000; }`). Don't strip the path: the app is built with `basePath: "/cybersafe"` (`NEXT_PUBLIC_BASE_PATH`). **HTTPS is required** for Bluetooth and the camera.
 4. Set `APP_URL` and `NEXT_PUBLIC_APP_URL` to `https://zipsureai.com/cybersafe`. They are baked into every report QR, so set them before issuing real reports.

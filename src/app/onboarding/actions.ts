@@ -1,8 +1,8 @@
 "use server";
 import { redirect } from "next/navigation";
+import { auth, currentUser as clerkCurrentUser } from "@clerk/nextjs/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { accountForSession } from "@/lib/auth";
 import { isAdminEmail, normalizePhone } from "@/lib/profile";
 
 export type OnboardingState = { error?: string } | undefined;
@@ -20,10 +20,15 @@ const Schema = z.object({
   consent: z.literal("on", { errorMap: () => ({ message: "Please accept the terms to continue." }) }),
 });
 
-/** Completes (or edits) the signed-in account's profile: mobile number, EV details and account type. */
+/** Creates or updates the CyberSafe account for the signed-in Clerk user, with mobile number and EV details. */
 export async function completeOnboarding(_: OnboardingState, fd: FormData): Promise<OnboardingState> {
-  const { user } = await accountForSession();
-  if (!user) redirect("/sign-in");
+  const { userId } = await auth();
+  if (!userId) redirect("/sign-in");
+  const cu = await clerkCurrentUser();
+  const primary = cu?.primaryEmailAddress;
+  if (!cu || !primary) return { error: "Your sign-in has no email address. Add one in your account settings." };
+  if (primary.verification?.status !== "verified") return { error: "Verify your email address first, then come back." };
+  const email = primary.emailAddress.toLowerCase();
 
   const parsed = Schema.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
@@ -34,21 +39,29 @@ export async function completeOnboarding(_: OnboardingState, fd: FormData): Prom
   if (!evBrand) return { error: "Enter your EV brand." };
   if (f.accountType === "business" && !f.organisation) return { error: "Enter your company name." };
 
-  const taken = await prisma.user.findFirst({ where: { phone, NOT: { id: user.id } }, select: { id: true } });
+  const phoneVerified = cu.phoneNumbers.some((p) => p.verification?.status === "verified" && normalizePhone(p.phoneNumber) === phone);
+  const taken = await prisma.user.findFirst({ where: { phone, NOT: { clerkId: userId } }, select: { id: true } });
   if (taken) return { error: "This mobile number is already linked to another CyberSafe account. Sign in with that account, or use a different number." };
 
-  await prisma.user.update({
-    where: { id: user.id },
-    data: {
-      name: f.name, phone, evBrand, evModel: f.evModel, accountType: f.accountType,
-      // The number isn't confirmed by SMS yet (that arrives with Clerk), so a changed number is unverified.
-      phoneVerified: phone === user.phone ? user.phoneVerified : false,
-      organisation: f.organisation || null,
-      companyName: f.accountType === "business" ? f.organisation || null : null,
-      gstin: f.accountType === "business" ? f.gstin || null : null,
-      onboardedAt: user.onboardedAt ?? new Date(),
-      ...(isAdminEmail(user.email) ? { role: "ADMIN" as const } : {}),
-    },
-  });
-  redirect(user.onboardedAt ? "/dashboard" : "/tests/new");
+  const data = {
+    email, name: f.name, phone, phoneVerified, evBrand, evModel: f.evModel, accountType: f.accountType,
+    organisation: f.organisation || null,
+    companyName: f.accountType === "business" ? f.organisation || null : null,
+    gstin: f.accountType === "business" ? f.gstin || null : null,
+    ...(isAdminEmail(email) ? { role: "ADMIN" as const } : {}),
+  };
+
+  const existing = await prisma.user.findUnique({ where: { clerkId: userId }, select: { id: true, onboardedAt: true } });
+  if (existing) {
+    await prisma.user.update({ where: { id: existing.id }, data: { ...data, onboardedAt: existing.onboardedAt ?? new Date() } });
+    redirect(existing.onboardedAt ? "/dashboard" : "/tests/new");
+  }
+  // An account from before Clerk (same email) is linked rather than duplicated, keeping its reports and credits.
+  const legacy = await prisma.user.findUnique({ where: { email }, select: { id: true, clerkId: true } });
+  if (legacy && legacy.clerkId !== userId && !legacy.clerkId.startsWith("legacy_")) {
+    return { error: "This email is already linked to another sign-in. Contact support@zipsureai.com." };
+  }
+  if (legacy) await prisma.user.update({ where: { id: legacy.id }, data: { ...data, clerkId: userId, onboardedAt: new Date() } });
+  else await prisma.user.create({ data: { ...data, clerkId: userId, onboardedAt: new Date() } });
+  redirect("/tests/new");
 }

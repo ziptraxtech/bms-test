@@ -1,23 +1,14 @@
-// Creates the first admin account from SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD (email + password sign-in).
-// An existing account with that email is promoted to admin; its password is left as it is.
-// The admin still completes /onboarding (mobile number, EV details) on first sign-in, like everyone else.
-// Emails in ADMIN_EMAILS also become admins when they complete onboarding.
+// Admins are no longer seeded with a password: sign-in is Clerk's. List admin emails in ADMIN_EMAILS
+// (comma-separated); they become admins when they complete /onboarding. This script promotes any that already
+// have an account.
 import { PrismaClient } from "@prisma/client";
-import bcrypt from "bcryptjs";
 
 const prisma = new PrismaClient();
-const email = process.env.SEED_ADMIN_EMAIL?.toLowerCase();
-const password = process.env.SEED_ADMIN_PASSWORD;
-
-if (!email || !password || password.length < 10) {
-  console.error("Set SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD (10+ chars) first.");
+const emails = (process.env.ADMIN_EMAILS ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
+if (!emails.length) {
+  console.error("Set ADMIN_EMAILS first, e.g. ADMIN_EMAILS=you@zipsureai.com");
   process.exit(1);
 }
-
-await prisma.user.upsert({
-  where: { email },
-  update: { role: "ADMIN" },
-  create: { email, name: "Zipsure Admin", passwordHash: await bcrypt.hash(password, 12), role: "ADMIN" },
-});
-console.log(`Admin ready: ${email}`);
+const r = await prisma.user.updateMany({ where: { email: { in: emails } }, data: { role: "ADMIN" } });
+console.log(`Promoted ${r.count} existing account(s). Others become admin when they complete onboarding.`);
 await prisma.$disconnect();

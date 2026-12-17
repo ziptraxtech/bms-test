@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { BadgeCheck, ShieldCheck } from "lucide-react";
 
-/** Two-column frame for the sign-in / sign-up / onboarding pages, in the landing page's theme. */
+/** Two-column frame for the Clerk sign-in / sign-up / onboarding pages, in the landing page's theme. */
 export function AuthShell({ children, title, points }: { children: React.ReactNode; title: string; points: string[] }) {
   return (
     <div className="grid min-h-dvh lg:grid-cols-[1fr_1.1fr]">

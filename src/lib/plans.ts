@@ -70,8 +70,8 @@ export function renewalWindow(now: Date, currentEnd: Date | null): { startsAt: D
 export type ChargeDecision = { charge: boolean; tier: "free" | "full" } | { error: string };
 
 /** Decides how a live test is paid for. Credits (from a plan or pack) come first and give the full report. Without
- *  credits, any account with a complete profile (signed-in email,
- *  mobile number, EV brand and model) gets its one free wireless test (limited results report), counted per
+ *  credits, any account with a complete profile (email verified by
+ *  Clerk, mobile number, EV brand and model) gets its one free wireless test (limited results report), counted per
  *  account and per mobile number. Simulator runs and admins
  *  are never charged. Everything else needs credits. */
 export function chargeDecision(i: { role: string; productType: string; simulated: boolean; freeUsed: number; credits: number; profileComplete?: boolean }): ChargeDecision {

@@ -42,17 +42,17 @@ enum LedgerReason {
   REFUND
 }
 
-/// A CyberSafe account. Sign-in is by email and password for now (passwordHash); clerkId is reserved for the
-/// planned move to Clerk. The profile below is completed on /onboarding before any test, including the free one.
+/// A CyberSafe account. Sign-in is handled by Clerk (email, verified); the profile below is completed on
+/// /onboarding before any test, including the free one, can run.
 model User {
   id           String        @id @default(cuid())
-  clerkId      String?       @unique // set once Clerk sign-in is enabled
+  clerkId      String        @unique
+  passwordHash String?       // legacy: email + password sign-in before Clerk. Unused; kept so no data is lost.
   email        String        @unique
-  passwordHash String?       // email + password sign-in (null for Clerk-only accounts)
   name         String
   organisation String?
   phone        String?       @unique // E.164, e.g. +919876543210. One account per mobile number.
-  phoneVerified Boolean      @default(false) // true once the number is confirmed (SMS verification comes with Clerk)
+  phoneVerified Boolean      @default(false) // true when it matches a number verified in Clerk
   evBrand      String?
   evModel      String?
   onboardedAt  DateTime?

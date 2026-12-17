@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { SignOutButton } from "@clerk/nextjs";
 import { BatteryCharging, ClipboardList, CreditCard, FileCheck2, LayoutDashboard, LogOut, Menu, QrCode, Router, ShieldCheck, UserRound, Users, X } from "lucide-react";
 import { cx } from "./ui";
 
@@ -15,7 +16,7 @@ const NAV = [
   { href: "/billing", label: "Plans & billing", icon: CreditCard },
 ];
 
-export function Sidebar({ name, email, meter, admin, logout }: { name: string; email: string; meter: { label: string; value: number | string }; admin: boolean; logout: () => Promise<void> }) {
+export function Sidebar({ name, email, meter, admin }: { name: string; email: string; meter: { label: string; value: number | string }; admin: boolean }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   const items = admin ? [...NAV, { href: "/admin", label: "Admin", icon: Users }] : NAV;
@@ -48,11 +49,11 @@ export function Sidebar({ name, email, meter, admin, logout }: { name: string; e
       <Link href="/onboarding?edit=1" className="flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm text-cobalt-100 hover:bg-white/8 hover:text-white">
         <UserRound size={16} aria-hidden /> Profile and EV details
       </Link>
-      <form action={logout}>
-        <button type="submit" className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-sm text-cobalt-100 hover:bg-white/8 hover:text-white">
+      <SignOutButton>
+        <button className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-sm text-cobalt-100 hover:bg-white/8 hover:text-white">
           <LogOut size={16} aria-hidden /> Sign out
         </button>
-      </form>
+      </SignOutButton>
     </div>
   );
 

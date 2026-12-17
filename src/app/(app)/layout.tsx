@@ -1,7 +1,6 @@
 import { requireUser } from "@/lib/auth";
 import { liveTestAllowance } from "@/lib/entitlements";
 import { Sidebar } from "@/components/Sidebar";
-import { logout } from "../actions";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +13,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     : { label: "Live-test credits", value: user.credits };
   return (
     <div className="min-h-dvh bg-surface">
-      <Sidebar name={user.name} email={user.email} meter={meter} admin={admin} logout={logout} />
+      <Sidebar name={user.name} email={user.email} meter={meter} admin={admin} />
       <main className="px-4 py-6 sm:px-6 lg:ml-64 lg:px-10 lg:py-10">
         <div className="mx-auto max-w-6xl">{children}</div>
       </main>
