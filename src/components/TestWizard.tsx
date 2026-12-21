@@ -45,7 +45,8 @@ export function TestWizard({ allowance }: { allowance: { canRun: boolean; note: 
   const [issuing, setIssuing] = useState(false);
   const [issueError, setIssueError] = useState("");
 
-  const bpanOk = BPAN_RE.test(normaliseBpan(bpan));
+  const stationary = category === "S";
+  const bpanOk = BPAN_RE.test(normaliseBpan(bpan)) || (stationary && /^[A-Z0-9._/]{4,32}$/.test(normaliseBpan(bpan)));
   const live = source === "ble";
   const evaluation = useMemo(() => (obs ? evaluate(obs) : null), [obs]);
   const results = Object.fromEntries((evaluation?.results ?? []).map((r) => [r.id, r]));
@@ -118,8 +119,9 @@ export function TestWizard({ allowance }: { allowance: { canRun: boolean; note: 
         <Card title="Which pack are you testing?">
           <div className="grid gap-6 lg:grid-cols-2">
             <div className="space-y-4">
-              <Field label="Battery Pack Aadhaar Number (BPAN)" htmlFor="bpan" hint="21 letters or digits, printed on the pack label and in its QR code"
-                error={bpan && !bpanOk ? "A BPAN has exactly 21 letters or digits." : undefined}>
+              <Field label={stationary ? "BPAN or pack serial" : "Battery Pack Aadhaar Number (BPAN)"} htmlFor="bpan"
+                hint={stationary ? "The BPAN if the pack has one, otherwise the serial on its label" : "21 letters or digits, printed on the pack label and in its QR code"}
+                error={bpan && !bpanOk ? (stationary ? "Enter the 21-character BPAN or a 4–32 character serial." : "A BPAN has exactly 21 letters or digits.") : undefined}>
                 <Input id="bpan" value={bpan} onChange={(e) => setBpan(e.target.value.toUpperCase())} maxLength={25} autoComplete="off" className="font-mono tracking-wider" placeholder="IN0ZB24L1EV0000012345" />
               </Field>
               <QrScanner label="Scan pack QR" onResult={(t) => { const b = bpanFromQr(t); if (b) { setBpan(b); setQrNote(`BPAN read from QR: ${b}`); } else setQrNote(`QR read, but it holds no 21-character BPAN: ${t.slice(0, 60)}`); }} />
@@ -127,16 +129,17 @@ export function TestWizard({ allowance }: { allowance: { canRun: boolean; note: 
             </div>
             <div className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Vehicle category" htmlFor="cat">
+                <Field label="Pack use" htmlFor="cat">
                   <Select id="cat" value={category} onChange={(e) => setCategory(e.target.value as Category)}>
-                    <option value="L">L · 2W / 3W</option><option value="M">M · passenger</option><option value="N">N · goods</option>
+                    <option value="L">L · 2W / 3W</option><option value="M">M · car or e-bus</option><option value="N">N · goods, e-truck</option><option value="S">Home storage or inverter-UPS</option>
                   </Select>
                 </Field>
                 <Field label="Tester / lab" htmlFor="tester"><Input id="tester" value={tester} onChange={(e) => setTester(e.target.value)} placeholder="Defaults to your name" /></Field>
               </div>
               <Field label="OEM / pack maker" htmlFor="oem"><Input id="oem" value={oem} onChange={(e) => setOem(e.target.value)} /></Field>
               <Field label="BMS model" htmlFor="model" hint="Filled from the BMS when it reports one"><Input id="model" value={bmsModel} onChange={(e) => setBmsModel(e.target.value)} /></Field>
-              {category !== "L" && <Notice tone="warn">Clause 6.12 is written for L-category vehicles. For M and N packs the report is still useful, but treat it as a general wireless-security screening.</Notice>}
+              {(category === "M" || category === "N") && <Notice tone="warn">Clause 6.12 is written for L-category vehicles. For e-bus, car and e-truck packs the report is per-pack evidence for the fleet: treat it as a wireless-security screening.</Notice>}
+              {stationary && <Notice tone="warn">Home storage and inverter-UPS batteries are assessed against the consumer IoT baseline (ETSI EN 303 645 / TEC 31318), not AIS-156. If the battery also has a Wi-Fi module, test that with the connected-device test.</Notice>}
             </div>
           </div>
         </Card>

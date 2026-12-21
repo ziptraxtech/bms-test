@@ -23,9 +23,10 @@ def discover(hosts: list, workers: int = 64) -> list:
 
 
 def run_job(job: dict, lab: bool = False, radios: bool = True, log=print) -> dict:
-    scope = job["scope"]["scope"]
-    hosts = expand(scope, lab=lab)
-    targets = check_targets(job["scope"].get("targets", []), hosts)
+    scope = job["scope"].get("scope", "")
+    # Connected devices on SIM only have no local network: then only the air (Wi-Fi, Bluetooth) is checked.
+    hosts = expand(scope, lab=lab) if scope else []
+    targets = check_targets(job["scope"].get("targets", []), hosts) if scope else []
     obs = {
         "agent": {"version": VERSION, "platform": f"{platform.system()} {platform.release()}"[:80]},
         "simulated": bool(job.get("simulated", False)),
@@ -33,8 +34,8 @@ def run_job(job: dict, lab: bool = False, radios: bool = True, log=print) -> dic
         "wifi": {"supported": False, "networks": []}, "ble": {"supported": False, "devices": []},
         "hosts": [], "errors": [],
     }
-    log(f"Scope {scope}: {len(hosts)} address(es); targets {', '.join(targets) or 'none named'}")
-    live = sorted(set(discover(hosts)) | set(targets), key=lambda s: tuple(int(x) for x in s.split(".")))
+    log(f"Scope {scope}: {len(hosts)} address(es); targets {', '.join(targets) or 'none named'}" if scope else "No network scope: radio checks only")
+    live = sorted(set(discover(hosts)) | set(targets), key=lambda s: tuple(int(x) for x in s.split("."))) if hosts else []
     log(f"{len(live)} host(s) answered")
     for ip in live[:64]:
         h = probes.probe_host(ip, ip in targets)

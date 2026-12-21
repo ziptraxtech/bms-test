@@ -75,14 +75,14 @@ model User {
 /// One fitness report. `bin` is the signed ZSR file exactly as issued.
 model Report {
   id          String   @id // ZS + 10 chars, printed in the QR
-  productType String   @default("bms") // bms | ev_charger | bess_ems | vehicle_can
+  productType String   @default("bms") // bms | ev_charger | bess_ems | vehicle_can | iot_device | grid_plant | charger_crosscheck
   tier        String   @default("full") // free = the account's one-time free wireless test (limited until unlocked) | full
   trialPhone  String?  // mobile number that used the free test, so a new account on the same number can't repeat it
   assetId     String   // BPAN for battery packs; serial or site asset ID otherwise
   bpan        String?  // Battery Pack Aadhaar Number, 21 chars (battery packs only)
   siteName    String?
   job         Job?
-  category    String   // L | M | N
+  category    String   // L | M | N | S (stationary) | - (not a pack)
   oem         String?
   bmsModel    String?
   deviceName  String?

@@ -1,4 +1,5 @@
-export type Category = "L" | "M" | "N";
+/** Vehicle category for traction packs; S = stationary: home storage or inverter-UPS. */
+export type Category = "L" | "M" | "N" | "S";
 export type TestOutcome = "pass" | "warn" | "fail" | "na";
 export type VerdictName = "FIT" | "CONDITIONAL" | "UNFIT";
 export type Grade = "A" | "B" | "C" | "D";

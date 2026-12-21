@@ -1,0 +1,59 @@
+{
+  "agent": {
+    "version": "0.1.0",
+    "platform": "Darwin 27.2.0"
+  },
+  "simulated": true,
+  "startedAt": "",
+  "finishedAt": "",
+  "source": "file",
+  "interface": "secure.pcap",
+  "durationS": 118.5,
+  "packets": 240,
+  "sentPackets": 0,
+  "listenOnly": true,
+  "hosts": [
+    {
+      "ip": "10.10.0.20",
+      "public": false,
+      "roles": [
+        "Modbus TCP/TLS server"
+      ]
+    },
+    {
+      "ip": "10.10.0.30",
+      "public": false,
+      "roles": [
+        "IEC 60870-5-104/TLS server"
+      ]
+    },
+    {
+      "ip": "10.10.0.5",
+      "public": false,
+      "roles": [
+        "IEC 60870-5-104/TLS client",
+        "Modbus TCP/TLS client"
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "src": "10.10.0.5",
+      "dst": "10.10.0.20",
+      "proto": "Modbus TCP/TLS",
+      "dport": 802,
+      "packets": 120,
+      "bytes": 10920
+    },
+    {
+      "src": "10.10.0.5",
+      "dst": "10.10.0.30",
+      "proto": "IEC 60870-5-104/TLS",
+      "dport": 19998,
+      "packets": 120,
+      "bytes": 10920
+    }
+  ],
+  "commands": [],
+  "errors": []
+}

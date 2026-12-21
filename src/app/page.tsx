@@ -1,7 +1,7 @@
 import Link from "next/link";
 import {
   ArrowRight, BadgeCheck, BatteryCharging, Bluetooth, Building2, Bus, Cable, Car, Check, ClipboardList, Eye, Factory,
-  FileLock2, Fingerprint, KeyRound, Landmark, Lock, QrCode, Radio, ScanLine, ShieldCheck, Wifi, Wrench, X, Zap,
+  EarOff, FileLock2, Fingerprint, KeyRound, Landmark, Lock, QrCode, Radio, Scale, ScanLine, ShieldCheck, Wifi, Wrench, X, Zap,
 } from "lucide-react";
 import { PRODUCTS } from "@/lib/products";
 import { STANDARDS } from "@/lib/standards";
@@ -24,6 +24,21 @@ const DEVICES = {
     icon: Factory, via: Radio, how: "Field agent on the site network",
     blurb: "For storage sites under 50 MW: control protocols visible from IT or guest Wi-Fi, HMI pages, remote-access tools and weak TLS.",
     looks: ["Wireless entry points", "Modbus, DNP3, IEC 104 exposure", "Web HMI and EMS pages", "Remote access tools"],
+  },
+  charger_crosscheck: {
+    icon: Scale, via: Radio, how: "Zeflash sensor vs the charger's OCPP meter values",
+    blurb: "Two independent channels: Zeflash measures the session over its own SIM, the charger reports to the CMS. If they disagree, the meter is faulty or tampered.",
+    looks: ["Energy billed vs measured", "Power, voltage and current", "Meter register rollbacks", "Missing readings"],
+  },
+  iot_device: {
+    icon: Wifi, via: Wifi, how: "Field agent on the device's network, plus manufacturer evidence",
+    blurb: "Solar inverter dongles, smart ACs, appliances, smart meters, gateways and Zeflash itself: default passwords, open setup hotspots, unencrypted control and update signing.",
+    looks: ["Setup hotspot and default logins", "Local control without login", "Cloud link and signed updates", "SIM, APN and secure boot"],
+  },
+  grid_plant: {
+    icon: Zap, via: EarOff, how: "Listen-only agent on a mirror port, never transmits",
+    blurb: "For 50 MW+ storage and solar plants: who sends commands to the PCS and RTUs, control traffic without IEC 62351, internet paths and remote access, ahead of the CEA regulations.",
+    looks: ["Commands from unauthorized sources", "IEC 104, DNP3, Modbus security", "Internet and remote access", "Unknown devices"],
   },
   vehicle_can: {
     icon: Bus, via: ScanLine, how: "Listen-only CAN, at the OBD-II / J1939 port or via a 4G IoT device",
@@ -238,7 +253,7 @@ export default function Landing() {
       <section id="devices" className="scroll-mt-20 bg-surface">
         <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
           <Eyebrow>What we test</Eyebrow>
-          <h2 className="mt-3 text-3xl font-bold sm:text-4xl">Four device families, one report format.</h2>
+          <h2 className="mt-3 text-3xl font-bold sm:text-4xl">Seven tests across batteries, chargers, devices, plants and vehicles. One report format.</h2>
           <div className="mt-10 grid gap-5 md:grid-cols-2">
             {PRODUCTS.map((p) => {
               const d = DEVICES[p.id];

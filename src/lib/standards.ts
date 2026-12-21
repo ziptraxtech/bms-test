@@ -18,6 +18,9 @@ export const STANDARDS: Standard[] = [
   { id: "ISO14229", name: "ISO 14229-1 (UDS)", issuer: "ISO", scope: "Unified diagnostic services, incl. SecurityAccess" },
   { id: "SECOC", name: "AUTOSAR SecOC", issuer: "AUTOSAR", scope: "Authentication of in-vehicle bus messages" },
   { id: "ISO21434", name: "ISO/SAE 21434", issuer: "ISO / SAE", scope: "Road-vehicle cybersecurity engineering (risk terms)" },
+  { id: "IEC62443_33", name: "IEC 62443-3-3", issuer: "IEC", scope: "System security requirements for industrial control networks" },
+  { id: "IEC62351", name: "IEC 62351 (parts 3, 5, 8)", issuer: "IEC", scope: "Security for power-system protocols: TLS for IEC 104 / MMS / DNP3, authentication, role-based access" },
+  { id: "IEC62053", name: "IEC 62053-21 / -22", issuer: "IEC", scope: "Accuracy classes of static active-energy meters (class 1 = ±1%)" },
 ];
 export const standardById = (id: string) => STANDARDS.find((s) => s.id === id)!;
 
@@ -47,6 +50,11 @@ const IEC = {
 };
 const AIS = (item: string) => ({ std: "AIS156", ref: `Cl. 6.12: ${item}` });
 const CEA = { std: "CEA2026", ref: "Applies to sites of 50 MW and above; field screening only below that" };
+const CEA50 = (ref: string) => ({ std: "CEA2026", ref });
+const SR = (ref: string) => ({ std: "IEC62443_33", ref });
+const P62351 = (ref: string) => ({ std: "IEC62351", ref });
+const OCPP = (ref: string) => ({ std: "OCPP", ref });
+const p54 = { std: "EN303645", ref: "5.4 Securely store sensitive security parameters" };
 
 export const MAPPINGS: Record<ProductCode, Record<number, CheckMapping>> = {
   bms: {
@@ -73,6 +81,46 @@ export const MAPPINGS: Record<ProductCode, Record<number, CheckMapping>> = {
     8: { refs: [{ std: "OCPP", ref: "Security profiles: 2 (TLS + password) minimum, 3 (TLS + client certificate) preferred" }, EN.p55], remediation: "Move the charger to OCPP security profile 2 or 3 over wss:// on the CMS." },
     9: { refs: [EN.p56, IEC.cr77], remediation: "Reduce open services to those needed for charging and management." },
     10: { refs: [EN.p52, TEC], remediation: "Record the manufacturer disclosure and test the charger as delivered." },
+    11: { refs: [OCPP("Security events and role-based access to remote commands"), IEC.cr21], remediation: "Restrict Reset, UnlockConnector, ChangeConfiguration and UpdateFirmware in the CMS to named operators, with approval and an audit log." },
+    12: { refs: [OCPP("SignedUpdateFirmware (2.0.1, 1.6 security extension)"), EN.p53, EN.p57, IEC.cr34], remediation: "Push firmware only as signed updates and have the charger verify the manufacturer signature before installing." },
+  },
+  charger_crosscheck: {
+    1: { refs: [OCPP("MeterValues and transaction data")], remediation: "Export the OCPP log and the Zeflash readings for the same transaction and repeat." },
+    2: { refs: [OCPP("Time synchronisation (Heartbeat / BootNotification currentTime)"), EN.p513], remediation: "Sync the charger's clock from the CMS and Zeflash from NTP, then repeat." },
+    3: { refs: [{ std: "IEC62053", ref: "Accuracy classes 1 and 2" }, OCPP("Energy.Active.Import.Register"), EN.p513], remediation: "Investigate the charger's meter and firmware; recalibrate or replace the meter and re-bill affected sessions." },
+    4: { refs: [EN.p513], remediation: "Check the charger's metering chain and the CT/shunt wiring." },
+    5: { refs: [EN.p513], remediation: "Check voltage sensing on the charger and the Zeflash clamp position." },
+    6: { refs: [EN.p513], remediation: "Check current sensing; a persistent offset points at a miscalibrated or replaced sensor." },
+    7: { refs: [OCPP("Energy.Active.Import.Register is monotonic"), IEC.cr34], remediation: "Treat as possible tampering: pull the charger's event log, check for firmware changes and lock the meter configuration." },
+    8: { refs: [OCPP("Offline queueing of MeterValues"), EN.p59], remediation: "Check the charger's connectivity and that it queues and resends readings after an outage." },
+  },
+  iot_device: {
+    1: { refs: [EN.p51, EN.p56, TEC], remediation: "Protect the setup hotspot with WPA2/WPA3 and a unique per-unit key, and turn it off once setup is done." },
+    2: { refs: [EN.p51, TEC, IEC.cr11], remediation: "Give every unit its own password (printed on the label) or use app pairing; never one default for all units." },
+    3: { refs: [EN.p56, IEC.cr77], remediation: "Close Telnet, FTP and debug services; leave only what operation needs." },
+    4: { refs: [EN.p55, IEC.cr41], remediation: "Serve the local page and MQTT only over TLS." },
+    5: { refs: [EN.p55, IEC.cr21], remediation: "Require authentication for every local command interface, including Modbus gateways and MQTT." },
+    6: { refs: [EN.p55, p54], remediation: "Use TLS 1.2+ to the cloud and validate the server certificate (pin the CA)." },
+    7: { refs: [EN.p53, EN.p57], remediation: "Sign firmware images and verify the signature on the device before installing; deliver over HTTPS." },
+    8: { refs: [EN.p53, EN.p52], remediation: "Update to a firmware version without published vulnerabilities before deployment." },
+    9: { refs: [EN.p52, EN.p53, TEC], remediation: "Publish a vulnerability disclosure contact and the minimum period of security updates." },
+    10: { refs: [EN.p513], remediation: "Investigate the measurement chain; implausible readings can hide a fault or tampering." },
+    11: { refs: [p54, IEC.cr11], remediation: "Provision a unique certificate or key per device in secure storage; never share one across the fleet." },
+    12: { refs: [EN.p56, IEC.cr51], remediation: "Move SIMs to a private APN with no public IP; reach devices only through the cloud." },
+    13: { refs: [EN.p57, p54], remediation: "Enable secure boot and lock or remove JTAG and serial consoles in production units." },
+    14: { refs: [EN.p52, TEC], remediation: "Record the manufacturer disclosure and test the device as delivered." },
+  },
+  grid_plant: {
+    1: { refs: [SR("SR 7.1 Denial of service protection: assessment must not disturb operation")], remediation: "Repeat from a mirror (SPAN) port or a capture file; the agent must not transmit." },
+    2: { refs: [SR("SR 2.1 Authorization enforcement"), CEA50("Access control to critical systems")], remediation: "Block commands from anything but the SCADA / EMS masters at the firewall; investigate the unauthorized source now." },
+    3: { refs: [P62351("Part 5: authentication for IEC 104 and DNP3 (DNP3 SA)"), SR("SR 3.1 Communication integrity")], remediation: "Enable DNP3 Secure Authentication or IEC 62351 security, or isolate the segment so only the masters can reach the devices." },
+    4: { refs: [P62351("Part 3: TLS profiles; part 4: MMS"), SR("SR 4.1 Information confidentiality")], remediation: "Move to TLS-secured variants (IEC 62351-3) where devices support them; otherwise isolate and monitor the segment." },
+    5: { refs: [SR("SR 7.8 Control system component inventory"), CEA50("Asset inventory")], remediation: "Identify each unknown device; add it to the asset list or remove it." },
+    6: { refs: [SR("SR 5.1 Network segmentation; SR 5.2 Zone boundary protection"), CEA50("Segregation of OT from internet")], remediation: "Block all internet traffic from the control network; route vendor access through a monitored DMZ." },
+    7: { refs: [SR("SR 4.1 Information confidentiality"), SR("SR 7.7 Least functionality")], remediation: "Disable Telnet, FTP, plain HTTP and SNMP v1/v2c on OT devices." },
+    8: { refs: [SR("SR 1.13 Access via untrusted networks"), CEA50("Remote access controls")], remediation: "Allow remote access only through one hardened, logged jump host with multi-factor login." },
+    9: { refs: [SR("SR 3.4 Software and information integrity")], remediation: "Match every restart and file transfer to a change ticket; investigate any that weren't planned." },
+    10: { refs: [CEA50("CISO, incident reporting to CERT-In / CSIRT-Power, vendor security evidence")], remediation: "Name a CISO, set up incident reporting to CERT-In and CSIRT-Power, and collect vendor security evidence before 1 April 2027." },
   },
   bess_ems: {
     1: { refs: [EN.p56, IEC.cr51], remediation: "Remove open or WEP/WPA1 networks from site; put the EMS hotspot on WPA2/WPA3 with a unique key, or disable it." },

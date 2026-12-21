@@ -91,7 +91,7 @@ Pricing is split by account type, chosen at sign-up (sample prices, excl. GST, `
 
 How a live test is paid for is decided in one place, `chargeDecision()` (unit-tested): admins and simulator runs are free; credits are used first (full report); without credits, a wireless product gets the one-time free test; every later test, monthly or ad hoc, needs credits or a plan; anything else is refused. An annual plan does not open the audit of a free test; free tests join the portfolio only once unlocked. The order API refuses annual plans for individual accounts. A free-tier report's `/r/<id>` page and `/api/reports/<id>/bin` stay closed until the owner unlocks it. Annual plans are one-time Razorpay payments for a year; renewing early adds a year from the current end date. For invoiced customers, admins start a plan from **Admin → Add credits / annual plan**. Run `npx prisma db push` after upgrading: it adds `Report.tier`.
 
-### On-site tests (EV chargers, BESS / EMS)
+### On-site tests (EV chargers, BESS / EMS, connected devices)
 
 1. Pair an agent: **Field agents → Make a pairing code**, then `zipsure-agent pair --server … --code …` on the laptop or Pi.
 2. **New test → EV charger on site** (or BESS / EMS): asset ID, site, the LAN range to scan (private, /24 at most), the asset's IPs, its hotspot SSID or BLE name, OCPP transport and security profile from the CMS (chargers) or which network the agent is on (BESS), the manufacturer disclosure, and written authorization.
@@ -104,7 +104,33 @@ Agent API: `POST /api/agent/pair`, `POST /api/agent/jobs/next`, `POST /api/agent
 
 **BESS / EMS checks:** wireless entry points · control protocols exposed (Modbus, DNP3, IEC 104, IEC 61850 MMS, BACnet, OPC UA) *(safety-critical)* · Modbus read *(safety-critical)* · MQTT · cleartext admin · web HMI *(safety-critical)* · remote access · TLS · default config and disclosure. Sites of 50 MW and above fall under the CEA Cyber Security in Power Sector Regulations, 2026 (from 1 April 2027); this screening is not that audit.
 
-The Zeflash sensors on chargers keep their own SIM link to AWS and are not used for these scans. Comparing Zeflash readings with OCPP meter values from the CMS is a separate, planned server-side check.
+**From the CMS (chargers):** two more checks are answered from the charger's CMS: remote commands (reset, unlock, configuration, firmware) need an authorized, logged operator *(safety-critical)*, and firmware is pushed as signed updates (OCPP `SignedUpdateFirmware`).
+
+The Zeflash sensors on chargers keep their own SIM link to AWS and are not used for these scans; they feed the two-channel cross-check below.
+
+### Charger two-channel cross-check (Zeflash vs OCPP)
+
+Zeflash measures a charging session with its own sensors and reports over its own SIM; the charger reports its meter to the CMS as OCPP MeterValues. The channels share nothing, so a disagreement exposes a faulty or tampered meter. **New test → Charger two-channel cross-check**: upload the charger's OCPP log (1.6 or 2.0.1: raw `MeterValues` CALL frames, JSON lines, or exports with `meterValue` entries) and the Zeflash CSV (`timestamp` plus any of `energy_wh`/`energy_kwh`, `power_w`/`power_kw`, `voltage_v`, `current_a`), or run the built-in honest / tampered sample sessions (free, marked simulated). The server parses and grades both files (`POST /api/crosscheck`, `src/lib/products/crosscheck.ts`); nothing graded in the browser is trusted.
+
+**The 8 checks:** same session on both channels · clocks agree · energy delivered agrees *(safety-critical; billing)* · power · voltage · current · meter register never goes backwards *(safety-critical; rollback = reset or tampering)* · no missing readings while charging. Tolerances live in one place, `TOLERANCES` in `crosscheck.ts` (energy: pass ≤ 2%, fail > 5%).
+
+### Wi-Fi and connected devices (EN 303 645 / TEC 31318)
+
+One checklist for solar inverter Wi-Fi dongles and dataloggers, smart ACs and HVAC, refrigerators and appliances, smart meters, IoT gateways, cellular sensors such as **Zeflash itself**, and home storage or inverter-UPS batteries with a Wi-Fi module. The field agent measures what's visible on the local network and over the air (the scope may be blank for SIM-only units: then it checks only the setup hotspot and Bluetooth); what it can't see is taken from manufacturer evidence and marked *declared* in the report. "Not evidenced" is a warning, never a pass.
+
+**The 14 checks** (`src/lib/products/iot.ts`): setup hotspot and Bluetooth · universal default or hard-coded login *(safety-critical)* · open services · local control unencrypted · local commands without login *(safety-critical; read-only probe)* · cloud link TLS with certificate checks · signed firmware over HTTPS · firmware vs public advisories · vulnerability contact and support period · readings plausible vs a reference meter · unique identity per device (cellular) · private APN, no public IP (cellular) · secure boot and locked debug ports · default config and disclosure.
+
+### Grid-scale BESS and solar plants (50 MW+), listen-only
+
+The CEA Cyber Security in Power Sector Regulations, 2026 apply to these sites from 1 April 2027. Here the agent **never transmits**: it listens on a mirror (SPAN) port or a tap (`source: live`, Linux, root; the interface should have no IP address, and its transmit counter is checked before and after) or reads a `.pcap` / `.pcapng` the plant team took (`zipsure-agent run --capture plant.pcap`). It decodes Modbus TCP, DNP3 and IEC 60870-5-104 commands (write, operate/setpoint, restart, file transfer) and identifies IEC 61850 MMS, OPC UA, BACnet, the IEC 62351 TLS variants, cleartext admin, remote access and internet traffic.
+
+**The 10 checks** (`src/lib/products/plant.ts`): passive capture · commands from unauthorized sources *(safety-critical)* · unauthenticated control commands · control protocols without TLS · unknown devices vs the asset list · internet traffic from the control network *(safety-critical)* · cleartext admin protocols · remote access in use · restarts and file transfers · governance (CISO, incident reporting to CERT-In / CSIRT-Power, vendor evidence) and CEA applicability. It is field evidence for that work, not the CEA audit.
+
+Offline: `zipsure-agent plant-analyze --file plant.pcap --masters 10.10.0.5`, and `zipsure-agent plant-demo [--secure]` writes a simulated capture (marked in the file so its report says SIMULATED).
+
+### Home storage and inverter-UPS batteries
+
+The Bluetooth battery test has a fourth pack use, **Home storage or inverter-UPS** (category `S` in the report file). Such packs may use their serial instead of a BPAN, and their reports are framed against the consumer IoT baseline rather than AIS-156. E-bus, car and e-truck packs (categories M and N) give per-pack evidence for fleets. Only JBD/Xiaoxiang-protocol BMS are read today; other BLE BMS families need their protocol added to `src/lib/bms/`.
 
 ### Vehicle CAN tests (EV cars, e-buses, trucks)
 

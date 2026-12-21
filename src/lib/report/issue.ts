@@ -14,8 +14,8 @@ const num = z.number().finite();
 const text = (max: number) => z.string().trim().max(max).default("");
 
 export const IssueSchema = z.object({
-  bpan: z.string().transform(normaliseBpan).refine((s) => BPAN_RE.test(s), "BPAN must be 21 letters or digits"),
-  category: z.enum(["L", "M", "N"]),
+  bpan: z.string().transform(normaliseBpan),
+  category: z.enum(["L", "M", "N", "S"]),
   oem: text(80),
   bmsModel: text(80),
   tester: text(80),
@@ -49,6 +49,10 @@ export const IssueSchema = z.object({
       hardware: z.string().max(64).optional(),
     }).nullable(),
   }),
+}).superRefine((x, ctx) => {
+  // Traction packs need their BPAN. Stationary packs (home storage, inverter-UPS) may use the pack serial instead.
+  if (x.category !== "S" && !BPAN_RE.test(x.bpan)) ctx.addIssue({ code: "custom", path: ["bpan"], message: "BPAN must be 21 letters or digits" });
+  if (x.category === "S" && !BPAN_RE.test(x.bpan) && !/^[A-Z0-9._/]{4,32}$/.test(x.bpan)) ctx.addIssue({ code: "custom", path: ["bpan"], message: "Enter the BPAN or the pack serial (4–32 letters or digits)" });
 });
 export type IssueInput = z.input<typeof IssueSchema>;
 
@@ -59,7 +63,7 @@ export interface SignedReportInput {
   productType: ProductCode;
   assetId: string;
   bpan?: string | null;
-  category: "L" | "M" | "N" | "-";
+  category: "L" | "M" | "N" | "S" | "-";
   siteName?: string | null;
   oem: string;
   model: string;
@@ -129,7 +133,7 @@ export async function issueReport(user: SessionUser, raw: unknown) {
   const obs = input.observations;
   const t = obs.telemetry;
   return createSignedReport({
-    user, productType: "bms", assetId: input.bpan, bpan: input.bpan, category: input.category,
+    user, productType: "bms", assetId: input.bpan, bpan: BPAN_RE.test(input.bpan) ? input.bpan : null, category: input.category,
     oem: input.oem, model: input.bmsModel || t?.hardware || "", deviceName: obs.deviceName, tester: input.tester || user.name,
     simulated: obs.simulated, evaluation: evaluate(obs), telemetry: t, disclosure: obs.disclosure,
   });

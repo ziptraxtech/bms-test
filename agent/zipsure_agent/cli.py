@@ -7,6 +7,8 @@
   zipsure-agent can-capture --iface can0 --bitrate 250000 --seconds 120   listen-only CAN capture
   zipsure-agent can-analyze --file zeflash-export.log --bitrate 250000    analyse a capture offline
   zipsure-agent can-demo --vehicle ebus --out demo.log                    simulated capture for training
+  zipsure-agent plant-analyze --file plant.pcap --masters 10.10.0.5        analyse a plant capture offline (listen-only)
+  zipsure-agent plant-demo --out demo.pcap [--secure]                     simulated plant capture for training
   zipsure-agent status                        show pairing and last contact
 """
 import argparse
@@ -19,6 +21,8 @@ from . import VERSION, api, lab as labmod
 from .can import analyze as can_analyze, bus as can_bus, simulate as can_sim
 from .can.frames import parse_candump, write_candump
 from .can.runner import run_vehicle_job
+from .plant import analyze as plant_analyze, pcap as plant_pcap, simulate as plant_sim
+from .plant.runner import run_plant_job
 from .runner import run_job
 from .scope import ScopeError
 
@@ -29,12 +33,17 @@ def _confirm(job: dict, assume_yes: bool) -> bool:
     print("\n=== Zipsure test job ===")
     print(f"  Product : {job['productType']}")
     print(f"  Asset   : {job['assetId']}  at  {job['siteName']}")
-    if "can" in job["scope"]:
+    if "plant" in job["scope"]:
+        c = job["scope"]["plant"]
+        where = "capture file (--capture)" if c.get("source") == "file" else "listen on %s for %s s" % (c.get("iface"), c.get("seconds"))
+        print(f"  Capture : {where}")
+        print("  Listen-only: nothing is sent onto the plant network. Use a mirror (SPAN) port or a tap.")
+    elif "can" in job["scope"]:
         c = job["scope"]["can"]
         print(f"  CAN     : {c.get('source')} {c.get('iface', '')} {c.get('bitrate')} bit/s, {c.get('seconds', '-')} s listen-only")
         print(f"  Diag    : {'on-site read-only requests after a second confirmation' if c.get('active') else 'none (listen only)'}")
     else:
-        print(f"  Scope   : {job['scope']['scope']}")
+        print(f"  Scope   : {job['scope'].get('scope') or 'none (Wi-Fi and Bluetooth only)'}")
         print(f"  Targets : {', '.join(job['scope'].get('targets', [])) or 'none named'}")
         print("  Probes are read-only: no writes, no password guessing.")
     if assume_yes:
@@ -80,6 +89,7 @@ def cmd_run(a):
             else:
                 try:
                     obs = (run_vehicle_job(job, capture_file=a.capture or "", assume_yes=a.yes) if job["productType"] == "vehicle_can"
+                           else run_plant_job(job, capture_file=a.capture or "") if job["productType"] == "grid_plant"
                            else run_job(job, lab=a.lab))
                     res = api.call(cfg["server"], path, cfg["token"], body={"observations": obs}, timeout=60)
                     print(f"Report {res.get('reportId')} issued: {res.get('verdict')} (grade {res.get('grade')})")
@@ -144,6 +154,29 @@ def cmd_lab(a):
         labmod.stop(servers)
 
 
+def cmd_plant_analyze(a):
+    with open(a.file, "rb") as f:
+        packets, simulated = plant_pcap.read(f.read())
+    obs = plant_analyze.analyze(packets, "file", a.file.rsplit("/", 1)[-1], f"{platform.system()} {platform.release()}", VERSION, simulated=simulated)
+    masters = {m.strip() for m in a.masters.split(",") if m.strip()}
+    print(f"{obs['packets']} packets over {obs['durationS']} s, {len(obs['hosts'])} devices, {len(obs['flows'])} conversations")
+    for c in obs["commands"]:
+        flag = "" if not masters or c["src"] in masters else "   <-- not an authorised master"
+        print(f"  {c['proto']:<16} {c['kind']:<8} {c['code']:<28} {c['src']} -> {c['dst']} x{c['count']}{flag}")
+    for h in obs["hosts"]:
+        if h["public"]:
+            print(f"  internet address seen: {h['ip']}")
+    with open(a.out, "w") as f:
+        json.dump(obs, f, indent=2)
+    print(f"Saved {a.out}")
+
+
+def cmd_plant_demo(a):
+    with open(a.out, "wb") as f:
+        f.write(plant_pcap.write(plant_sim.plant(secure=a.secure, seconds=a.seconds), simulated=True))
+    print(f"Wrote simulated {'secure' if a.secure else 'insecure'} plant capture to {a.out}")
+
+
 def cmd_status(a):
     cfg = api.load_config()
     print(json.dumps({k: v for k, v in cfg.items() if k != "token"} | {"paired": bool(cfg.get("token"))}, indent=2))
@@ -157,8 +190,8 @@ def main(argv=None):
     s = sub.add_parser("run"); s.add_argument("--once", action="store_true"); s.add_argument("--yes", action="store_true", help="skip the on-site confirmation prompt")
     s.add_argument("--capture", help="capture file for vehicle jobs that analyse an export (Zeflash or logger)")
     s.add_argument("--lab", action="store_true", help=argparse.SUPPRESS); s.set_defaults(f=cmd_run)
-    s = sub.add_parser("scan"); s.add_argument("--product", choices=["ev_charger", "bess_ems"], default="ev_charger")
-    s.add_argument("--scope", required=True); s.add_argument("--targets", default=""); s.add_argument("--asset")
+    s = sub.add_parser("scan"); s.add_argument("--product", choices=["ev_charger", "bess_ems", "iot_device"], default="ev_charger")
+    s.add_argument("--scope", default=""); s.add_argument("--targets", default=""); s.add_argument("--asset")
     s.add_argument("--out", default="observations.json"); s.add_argument("--yes", action="store_true"); s.add_argument("--no-radio", action="store_true")
     s.add_argument("--lab", action="store_true", help="allow 127.0.0.0/8 (lab devices only)"); s.set_defaults(f=cmd_scan)
     s = sub.add_parser("lab"); s.set_defaults(f=cmd_lab)
@@ -172,6 +205,12 @@ def main(argv=None):
     s = sub.add_parser("can-demo", help="write a simulated capture for training")
     s.add_argument("--vehicle", choices=["ebus", "car"], default="ebus"); s.add_argument("--secure", action="store_true")
     s.add_argument("--seconds", type=float, default=30); s.add_argument("--out", default="demo.log"); s.set_defaults(f=cmd_can_demo)
+    s = sub.add_parser("plant-analyze", help="analyse a plant capture (.pcap / .pcapng) offline")
+    s.add_argument("--file", required=True); s.add_argument("--masters", default="", help="authorised SCADA / EMS IPs, comma separated")
+    s.add_argument("--out", default="plant-observations.json"); s.set_defaults(f=cmd_plant_analyze)
+    s = sub.add_parser("plant-demo", help="write a simulated plant capture for training")
+    s.add_argument("--secure", action="store_true"); s.add_argument("--seconds", type=int, default=600)
+    s.add_argument("--out", default="plant-demo.pcap"); s.set_defaults(f=cmd_plant_demo)
     s = sub.add_parser("status"); s.set_defaults(f=cmd_status)
     a = p.parse_args(argv)
     try:

@@ -16,7 +16,7 @@ export function SiteTestForm({ product, agents, allowance }: { product: ProductD
   const [f, setF] = useState({
     agentId: agents.find((a) => a.online)?.id ?? agents[0]?.id ?? "",
     assetId: "", siteName: "", scope: "", targets: "", oem: "", model: "", tester: "", assetSsid: "", assetBleName: "",
-    defaultConfig: false, authorised: false, ocppTransport: "unknown", ocppProfile: "", testerNetwork: "it_or_guest",
+    defaultConfig: false, authorised: false, ocppTransport: "unknown", ocppProfile: "", remoteCommandAuth: "unknown", signedFirmware: "unknown", testerNetwork: "it_or_guest",
     chipset: "", profiles: "", services: "", pairingMethod: "", commands: "",
   });
   const [err, setErr] = useState("");
@@ -33,7 +33,7 @@ export function SiteTestForm({ product, agents, allowance }: { product: ProductD
         oem: f.oem, model: f.model, tester: f.tester, assetSsid: f.assetSsid, assetBleName: f.assetBleName,
         defaultConfig: f.defaultConfig, authorised: f.authorised,
         disclosure: { chipset: f.chipset, profiles: f.profiles, services: f.services, pairingMethod: f.pairingMethod, commands: f.commands },
-        ...(charger ? { ocpp: { transport: f.ocppTransport, securityProfile: f.ocppProfile === "" ? null : Number(f.ocppProfile) } } : { testerNetwork: f.testerNetwork }),
+        ...(charger ? { ocpp: { transport: f.ocppTransport, securityProfile: f.ocppProfile === "" ? null : Number(f.ocppProfile), remoteCommandAuth: f.remoteCommandAuth, signedFirmware: f.signedFirmware } } : { testerNetwork: f.testerNetwork }),
       }),
     });
     const b = await r.json().catch(() => ({}));
@@ -75,6 +75,12 @@ export function SiteTestForm({ product, agents, allowance }: { product: ProductD
               </Field>
               <Field label="OCPP security profile" htmlFor="ocppP">
                 <Select id="ocppP" value={f.ocppProfile} onChange={set("ocppProfile")}><option value="">Not known</option><option value="1">1 · password, no TLS</option><option value="2">2 · TLS + password</option><option value="3">3 · TLS + client certificate</option></Select>
+              </Field>
+              <Field label="Remote commands need an authorized operator" htmlFor="rca" hint="In the CMS: who can reset, unlock, reconfigure or update the charger">
+                <Select id="rca" value={f.remoteCommandAuth} onChange={set("remoteCommandAuth")}><option value="unknown">Not checked</option><option value="yes">Yes, named operators, logged</option><option value="no">No, any CMS user</option></Select>
+              </Field>
+              <Field label="Firmware pushed as signed updates" htmlFor="sfw" hint="OCPP SignedUpdateFirmware">
+                <Select id="sfw" value={f.signedFirmware} onChange={set("signedFirmware")}><option value="unknown">Not checked</option><option value="yes">Yes</option><option value="no">No</option></Select>
               </Field>
             </div>
           ) : (

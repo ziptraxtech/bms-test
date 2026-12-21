@@ -9,7 +9,7 @@ const grotesk = Space_Grotesk({ subsets: ["latin"], variable: "--font-grotesk", 
 
 export const metadata: Metadata = {
   title: { default: "ZipsureAI CyberSafe · Energy device security testing", template: "%s · ZipsureAI CyberSafe" },
-  description: "Security testing and standards-mapped audit reports for EV batteries, chargers, BESS sites and vehicles, for owners and businesses.",
+  description: "Security testing and standards-mapped audit reports for EV and home batteries, chargers, connected energy devices, BESS and solar plants, and vehicles.",
 };
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#1240e0" };

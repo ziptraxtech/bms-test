@@ -21,6 +21,18 @@ interface VehicleFindings {
   errors: string[];
 }
 
+interface PlantFindings {
+  agent: { version: string; platform: string }; source: string; interface: string; startedAt: string; durationS: number; packets: number; sentPackets: number;
+  capacityMw: number; plantType: string; hosts: { ip: string; public: boolean; roles: string[] }[];
+  flows: { src: string; dst: string; proto: string; dport: number; packets: number }[];
+  commands: { proto: string; src: string; dst: string; kind: string; code: string; count: number }[]; errors: string[];
+}
+
+interface CrossCheckFindings {
+  ocppSamples: number; zeflashSamples: number; overlapMin: number; skewS: number; energyOcppWh: number | null; energyZeflashWh: number | null;
+  diffs: Partial<Record<"energy" | "power" | "voltage" | "current", number>>; rollbacks: number; maxGapS: number;
+}
+
 interface SiteFindings {
   agent: { version: string; platform: string }; scope: string; startedAt: string; finishedAt: string;
   wifi: { ssid: string; security: string }[]; ble: { name: string }[];
@@ -44,7 +56,9 @@ export async function ReportSheet({ report, history, publicView = false, limited
   const t = isBms ? (report.telemetry as unknown as Telemetry | null) : null;
   const details = isBms ? null : (report.telemetry as unknown as (SiteFindings & { kind?: string }) | null);
   const veh = details?.kind === "vehicle" ? (details as unknown as VehicleFindings) : null;
-  const site = veh ? null : details;
+  const plant = details?.kind === "plant" ? (details as unknown as PlantFindings) : null;
+  const xc = details?.kind === "crosscheck" ? (details as unknown as CrossCheckFindings) : null;
+  const site = details?.kind ? null : details;
   const u = uniformity(t?.cells);
   const fails = tests.filter((x) => x.outcome === "fail").length;
   const warns = tests.filter((x) => x.outcome === "warn").length;
@@ -57,7 +71,7 @@ export async function ReportSheet({ report, history, publicView = false, limited
           <p className="font-display text-xl font-bold">{isBms ? "Wireless BMS fitness report" : `${product.short} security report`}</p>
           <p className="text-sm text-cobalt-100">ZipsureAI CyberSafe · {report.id} · {fmtDate(report.createdAt)}</p>
         </div>
-        <p className="text-sm text-cobalt-100">{isBms ? `AIS-156 Cl. 6.12 pre-compliance · Category ${report.category}` : product.standard}</p>
+        <p className="text-sm text-cobalt-100">{isBms ? (report.category === "S" ? "Stationary storage · consumer IoT baseline (EN 303 645 / TEC 31318)" : `AIS-156 Cl. 6.12 pre-compliance · Category ${report.category}`) : product.standard}</p>
       </header>
 
       <div className="space-y-8 p-6">
@@ -73,8 +87,8 @@ export async function ReportSheet({ report, history, publicView = false, limited
               </div>
             </div>
             <dl className="mt-6 grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-1.5 text-[15px]">
-              <dt className="text-muted">{product.assetLabel}</dt>
-              <dd className="font-mono font-semibold">{publicView || !isBms ? report.assetId : <Link className="text-cobalt-600 hover:underline" href={`/packs/${report.bpan}`}>{report.bpan}</Link>}</dd>
+              <dt className="text-muted">{isBms && !report.bpan ? "Pack serial" : product.assetLabel}</dt>
+              <dd className="font-mono font-semibold">{publicView || !isBms || !report.bpan ? report.assetId : <Link className="text-cobalt-600 hover:underline" href={`/packs/${report.bpan}`}>{report.bpan}</Link>}</dd>
               {report.siteName && <><dt className="text-muted">Site</dt><dd>{report.siteName}</dd></>}
               <dt className="text-muted">OEM</dt><dd>{report.oem || "—"}</dd>
               <dt className="text-muted">{isBms ? "BMS" : "Model"}</dt><dd>{report.bmsModel || "—"}{report.deviceName && ` · “${report.deviceName}”`}</dd>
@@ -140,6 +154,50 @@ export async function ReportSheet({ report, history, publicView = false, limited
               </table>
             </div>
             {veh.errors.length > 0 && <p className="mt-2 text-sm text-warn">Agent notes: {veh.errors.join("; ")}</p>}
+          </section>
+        )}
+
+        {!limited && plant && (
+          <section>
+            <h2 className="mb-1 text-lg font-semibold">Plant traffic</h2>
+            <p className="mb-3 text-[15px] text-muted">
+              {plant.source === "file" ? "Capture file" : `Listening on ${plant.interface}`}: {plant.packets.toLocaleString("en-IN")} packets over {Math.round(plant.durationS)} s,
+              {" "}{plant.sentPackets === 0 ? "nothing transmitted" : `${plant.sentPackets} packets sent`}. {plant.hosts.length} devices seen; {plant.capacityMw} MW {plant.plantType}. Agent {plant.agent.version}.
+            </p>
+            {plant.commands.length > 0 && (
+              <div className="mb-3 overflow-x-auto rounded-xl border border-line">
+                <table className="w-full min-w-[520px] text-[14px]">
+                  <thead className="bg-surface text-left text-[13px] text-muted"><tr><th className="px-4 py-2 font-medium">Command</th><th className="px-4 py-2 font-medium">From → to</th><th className="px-4 py-2 text-right font-medium">Count</th></tr></thead>
+                  <tbody className="divide-y divide-line">
+                    {plant.commands.map((c, k) => <tr key={k}><td className="px-4 py-2">{c.proto} · {c.kind} · {c.code}</td><td className="px-4 py-2 font-mono text-[13px]">{c.src} → {c.dst}</td><td className="px-4 py-2 text-right tabular-nums">{c.count}</td></tr>)}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <div className="overflow-x-auto rounded-xl border border-line">
+              <table className="w-full min-w-[520px] text-[14px]">
+                <thead className="bg-surface text-left text-[13px] text-muted"><tr><th className="px-4 py-2 font-medium">Protocol</th><th className="px-4 py-2 font-medium">Conversation</th><th className="px-4 py-2 text-right font-medium">Packets</th></tr></thead>
+                <tbody className="divide-y divide-line">
+                  {plant.flows.map((f, k) => <tr key={k}><td className="px-4 py-2">{f.proto}</td><td className="px-4 py-2 font-mono text-[13px]">{f.src} → {f.dst}:{f.dport}</td><td className="px-4 py-2 text-right tabular-nums">{f.packets}</td></tr>)}
+                </tbody>
+              </table>
+            </div>
+            {plant.errors.length > 0 && <p className="mt-2 text-sm text-warn">Agent notes: {plant.errors.join("; ")}</p>}
+          </section>
+        )}
+
+        {!limited && xc && (
+          <section>
+            <h2 className="mb-1 text-lg font-semibold">Channel comparison</h2>
+            <p className="mb-3 text-[15px] text-muted">{xc.ocppSamples} charger readings (OCPP) and {xc.zeflashSamples} Zeflash readings, overlapping for {xc.overlapMin} min; start times {xc.skewS} s apart.</p>
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-1.5 text-[15px]">
+              {xc.energyOcppWh !== null && <><dt className="text-muted">Energy</dt><dd className="tabular-nums">CMS {(xc.energyOcppWh / 1000).toFixed(2)} kWh · Zeflash {((xc.energyZeflashWh ?? 0) / 1000).toFixed(2)} kWh</dd></>}
+              {(["energy", "power", "voltage", "current"] as const).filter((k) => xc.diffs[k] !== undefined).map((k) => (
+                <span key={k} className="contents"><dt className="text-muted capitalize">{k} difference</dt><dd className="tabular-nums">{((xc.diffs[k] ?? 0) * 100).toFixed(1)}%</dd></span>
+              ))}
+              <dt className="text-muted">Register rollbacks</dt><dd>{xc.rollbacks}</dd>
+              <dt className="text-muted">Longest silence</dt><dd>{xc.maxGapS} s</dd>
+            </dl>
           </section>
         )}
 

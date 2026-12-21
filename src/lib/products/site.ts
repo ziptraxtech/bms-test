@@ -47,7 +47,13 @@ export interface SiteInputs {
   assetSsid: string;
   assetBleName: string;
   /** EV chargers: the charger's link to its CMS, as shown in the CMS. */
-  ocpp?: { transport: "wss" | "ws" | "unknown"; securityProfile: 0 | 1 | 2 | 3 | null };
+  ocpp?: {
+    transport: "wss" | "ws" | "unknown"; securityProfile: 0 | 1 | 2 | 3 | null;
+    /** From the CMS: remote commands (reset, unlock, change configuration, firmware) need an authorized, logged operator. */
+    remoteCommandAuth?: "yes" | "no" | "unknown";
+    /** From the CMS: firmware is pushed as signed updates (OCPP 2.0.1 / 1.6 security extension SignedUpdateFirmware). */
+    signedFirmware?: "yes" | "no" | "unknown";
+  };
   /** BESS: which network the agent was plugged into. */
   testerNetwork?: "ot" | "it_or_guest";
 }

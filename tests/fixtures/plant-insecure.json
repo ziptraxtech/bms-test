@@ -1,0 +1,171 @@
+{
+  "agent": {
+    "version": "0.1.0",
+    "platform": "Darwin 27.2.0"
+  },
+  "simulated": true,
+  "startedAt": "",
+  "finishedAt": "",
+  "source": "file",
+  "interface": "demo.pcap",
+  "durationS": 324.0,
+  "packets": 261,
+  "sentPackets": 0,
+  "listenOnly": true,
+  "hosts": [
+    {
+      "ip": "10.10.0.20",
+      "public": false,
+      "roles": [
+        "Modbus TCP server",
+        "Telnet server"
+      ]
+    },
+    {
+      "ip": "10.10.0.30",
+      "public": false,
+      "roles": [
+        "IEC 60870-5-104 server"
+      ]
+    },
+    {
+      "ip": "10.10.0.41",
+      "public": false,
+      "roles": [
+        "AnyDesk client",
+        "HTTPS client",
+        "Telnet client"
+      ]
+    },
+    {
+      "ip": "10.10.0.5",
+      "public": false,
+      "roles": [
+        "DNP3 client",
+        "IEC 60870-5-104 client",
+        "Modbus TCP client"
+      ]
+    },
+    {
+      "ip": "10.10.0.50",
+      "public": false,
+      "roles": [
+        "AnyDesk server"
+      ]
+    },
+    {
+      "ip": "10.10.0.60",
+      "public": false,
+      "roles": [
+        "DNP3 server"
+      ]
+    },
+    {
+      "ip": "10.10.0.77",
+      "public": false,
+      "roles": [
+        "Modbus TCP client"
+      ]
+    },
+    {
+      "ip": "52.66.10.20",
+      "public": true,
+      "roles": [
+        "HTTPS server"
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "src": "10.10.0.5",
+      "dst": "10.10.0.30",
+      "proto": "IEC 60870-5-104",
+      "dport": 2404,
+      "packets": 123,
+      "bytes": 9102
+    },
+    {
+      "src": "10.10.0.5",
+      "dst": "10.10.0.20",
+      "proto": "Modbus TCP",
+      "dport": 502,
+      "packets": 120,
+      "bytes": 7860
+    },
+    {
+      "src": "10.10.0.41",
+      "dst": "52.66.10.20",
+      "proto": "HTTPS",
+      "dport": 443,
+      "packets": 5,
+      "bytes": 455
+    },
+    {
+      "src": "10.10.0.41",
+      "dst": "10.10.0.50",
+      "proto": "AnyDesk",
+      "dport": 7070,
+      "packets": 5,
+      "bytes": 350
+    },
+    {
+      "src": "10.10.0.41",
+      "dst": "10.10.0.20",
+      "proto": "Telnet",
+      "dport": 23,
+      "packets": 4,
+      "bytes": 244
+    },
+    {
+      "src": "10.10.0.77",
+      "dst": "10.10.0.20",
+      "proto": "Modbus TCP",
+      "dport": 502,
+      "packets": 3,
+      "bytes": 198
+    },
+    {
+      "src": "10.10.0.5",
+      "dst": "10.10.0.60",
+      "proto": "DNP3",
+      "dport": 20000,
+      "packets": 1,
+      "bytes": 72
+    }
+  ],
+  "commands": [
+    {
+      "proto": "DNP3",
+      "src": "10.10.0.5",
+      "dst": "10.10.0.60",
+      "kind": "operate",
+      "code": "DIRECT OPERATE",
+      "count": 1
+    },
+    {
+      "proto": "IEC 60870-5-104",
+      "src": "10.10.0.5",
+      "dst": "10.10.0.30",
+      "kind": "operate",
+      "code": "C_SE_NC setpoint",
+      "count": 2
+    },
+    {
+      "proto": "IEC 60870-5-104",
+      "src": "10.10.0.5",
+      "dst": "10.10.0.30",
+      "kind": "restart",
+      "code": "C_RP reset process",
+      "count": 1
+    },
+    {
+      "proto": "Modbus TCP",
+      "src": "10.10.0.77",
+      "dst": "10.10.0.20",
+      "kind": "write",
+      "code": "FC6 Write Single Register",
+      "count": 3
+    }
+  ],
+  "errors": []
+}

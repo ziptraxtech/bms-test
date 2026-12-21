@@ -5,18 +5,23 @@ import { prisma } from "./db";
 import { evaluateCharger } from "./products/charger";
 import { evaluateBess } from "./products/bess";
 import { evaluateVehicle, type VehicleInputs, type VehicleObservations } from "./products/vehicle";
+import { evaluateIot, IOT_CATEGORIES, type IotInputs } from "./products/iot";
+import { evaluatePlant, type PlantInputs, type PlantObservations } from "./products/plant";
 import { scopeError, isPrivateIpv4 } from "./products/scope";
 import type { SiteInputs, SiteObservations } from "./products/site";
 import { createSignedReport, NoCreditsError } from "./report/issue";
 
 const text = (max: number) => z.string().trim().max(max).default("");
 
+const yn = z.enum(["yes", "no", "unknown"]);
+
 export const SiteJobSchema = z.object({
-  productType: z.enum(["ev_charger", "bess_ems"]),
+  productType: z.enum(["ev_charger", "bess_ems", "iot_device"]),
   agentId: z.string().min(1, "Choose an agent"),
   assetId: z.string().trim().min(3, "Enter the asset's serial number or ID").max(64),
   siteName: z.string().trim().min(2, "Enter the site name").max(120),
-  scope: z.string().trim().max(600).superRefine((s, ctx) => { const e = scopeError(s); if (e) ctx.addIssue({ code: "custom", message: e }); }),
+  // Connected devices may have no local network at all (cellular-only): then the agent scans the air only.
+  scope: z.string().trim().max(600).superRefine((s, ctx) => { if (!s) return; const e = scopeError(s); if (e) ctx.addIssue({ code: "custom", message: e }); }),
   targets: z.string().trim().max(600).default("").superRefine((s, ctx) => {
     for (const ip of s.split(",").map((x) => x.trim()).filter(Boolean)) if (!isPrivateIpv4(ip)) ctx.addIssue({ code: "custom", message: `Target "${ip}" must be a private IPv4 address.` });
   }),
@@ -25,8 +30,38 @@ export const SiteJobSchema = z.object({
   defaultConfig: z.boolean(),
   authorised: z.literal(true, { errorMap: () => ({ message: "Testing needs the site owner's written authorization" }) }),
   disclosure: z.object({ chipset: text(120), profiles: text(120), services: text(400), pairingMethod: text(120), commands: text(2000) }),
-  ocpp: z.object({ transport: z.enum(["wss", "ws", "unknown"]), securityProfile: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]).nullable() }).optional(),
+  ocpp: z.object({ transport: z.enum(["wss", "ws", "unknown"]), securityProfile: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]).nullable(),
+    remoteCommandAuth: yn.default("unknown"), signedFirmware: yn.default("unknown") }).optional(),
   testerNetwork: z.enum(["ot", "it_or_guest"]).optional(),
+  deviceCategory: z.enum(Object.keys(IOT_CATEGORIES) as [keyof typeof IOT_CATEGORIES, ...(keyof typeof IOT_CATEGORIES)[]]).optional(),
+  connectivity: z.object({ wifi: z.boolean(), lan: z.boolean(), ble: z.boolean(), cellular: z.boolean() }).optional(),
+  evidence: z.object({
+    uniquePassword: yn, cloudTls: yn, signedOta: yn, firmwareVersion: text(60), advisories: z.enum(["none", "found", "not_checked"]),
+    vdpUrl: text(200), supportUntil: z.string().trim().regex(/^(\d{4}-\d{2}-\d{2})?$/, "Support end date as YYYY-MM-DD").default(""),
+    readingsPlausible: z.enum(["yes", "no", "not_checked"]), perDeviceCert: yn, privateApn: yn, secureBoot: yn,
+  }).optional(),
+}).superRefine((j, ctx) => {
+  if (!j.scope && j.productType !== "iot_device") ctx.addIssue({ code: "custom", path: ["scope"], message: "Enter the network range to scan" });
+  if (j.productType === "iot_device" && (!j.deviceCategory || !j.connectivity || !j.evidence)) ctx.addIssue({ code: "custom", message: "Choose the device type and fill in the evidence" });
+});
+
+const ipList = z.string().trim().max(2000).default("").transform((s) => s.split(/[\s,]+/).filter(Boolean)).superRefine((xs, ctx) => {
+  for (const ip of xs) if (!/^(\d{1,3}\.){3}\d{1,3}$/.test(ip)) ctx.addIssue({ code: "custom", message: `"${ip}" is not an IPv4 address` });
+});
+export const PlantJobSchema = z.object({
+  productType: z.literal("grid_plant"),
+  agentId: z.string().min(1, "Choose an agent"),
+  assetId: z.string().trim().min(3, "Enter the plant ID").max(64),
+  siteName: z.string().trim().min(2, "Enter the plant name").max(120),
+  oem: text(80), model: text(80), tester: text(80),
+  plantType: z.enum(["bess", "solar", "hybrid", "substation"]),
+  capacityMw: z.number().min(0).max(100000),
+  authorisedMasters: ipList, knownAssets: ipList,
+  source: z.enum(["live", "file"]),
+  iface: z.string().trim().regex(/^[a-z0-9._-]{1,15}$/i, "Interface name like eth1").default("eth1"),
+  seconds: z.number().int().min(30).max(3600),
+  authorised: z.literal(true, { errorMap: () => ({ message: "Testing needs the plant owner's written authorization" }) }),
+  governance: z.object({ ciso: yn, incidentReporting: yn, vendorEvidence: yn }),
 });
 
 const yesNo = z.enum(["yes", "no", "unknown"]);
@@ -88,6 +123,17 @@ const VehicleObservationsSchema = z.object({
   errors: z.array(s(300)).max(50),
 });
 
+const PlantObservationsSchema = z.object({
+  agent: z.object({ version: s(32), platform: s(80) }),
+  simulated: z.boolean(), startedAt: s(40), finishedAt: s(40),
+  source: z.enum(["live", "file"]), interface: s(32), durationS: z.number().nonnegative(),
+  packets: z.number().int().nonnegative(), sentPackets: z.number().int().nonnegative(), listenOnly: z.boolean(),
+  hosts: z.array(z.object({ ip: s(40), public: z.boolean(), roles: z.array(s(40)).max(10) })).max(500),
+  flows: z.array(z.object({ src: s(40), dst: s(40), proto: s(40), dport: z.number().int().min(0).max(65535), packets: z.number().int(), bytes: z.number().int() })).max(500),
+  commands: z.array(z.object({ proto: s(40), src: s(40), dst: s(40), kind: z.enum(["write", "operate", "restart", "file"]), code: s(40), count: z.number().int() })).max(300),
+  errors: z.array(s(300)).max(50),
+});
+
 /* ---------- agent tokens and pairing ---------- */
 export const hashToken = (t: string) => createHash("sha256").update(t).digest("hex");
 export const newAgentToken = () => "zsa_" + randomBytes(32).toString("base64url");
@@ -139,7 +185,16 @@ export async function completeJob(jobId: string, agentUser: { id: string; role: 
   if (!job || job.userId !== agentUser.id) throw new Error("Job not found");
   if (job.status !== "RUNNING" && job.status !== "QUEUED") throw new Error(`Job is already ${job.status.toLowerCase()}`);
   let args;
-  if (job.productType === "vehicle_can") {
+  if (job.productType === "grid_plant") {
+    const p = PlantObservationsSchema.parse(raw) as PlantObservations;
+    const pi = job.inputs as unknown as PlantInputs;
+    await prisma.job.update({ where: { id: job.id }, data: { observations: p as unknown as object } });
+    args = { productType: "grid_plant" as const, evaluation: evaluatePlant(p, pi), simulated: p.simulated, oem: pi.oem, model: pi.model, deviceName: null, tester: pi.tester,
+      disclosure: { plantType: pi.plantType, capacityMw: pi.capacityMw, governance: pi.governance },
+      details: { kind: "plant", agent: p.agent, source: p.source, interface: p.interface, startedAt: p.startedAt, durationS: p.durationS, packets: p.packets, sentPackets: p.sentPackets,
+        capacityMw: pi.capacityMw, plantType: pi.plantType, hosts: p.hosts.slice(0, 60), flows: [...p.flows].sort((a, b) => b.packets - a.packets).slice(0, 25),
+        commands: p.commands.slice(0, 25), errors: p.errors.slice(0, 10) } };
+  } else if (job.productType === "vehicle_can") {
     const v = VehicleObservationsSchema.parse(raw) as VehicleObservations;
     const vi = job.inputs as unknown as VehicleInputs;
     await prisma.job.update({ where: { id: job.id }, data: { observations: v as unknown as object } });
@@ -149,7 +204,8 @@ export async function completeJob(jobId: string, agentUser: { id: string; role: 
     const o = ObservationsSchema.parse(raw) as SiteObservations;
     const inputs = job.inputs as unknown as SiteInputs;
     await prisma.job.update({ where: { id: job.id }, data: { observations: o as unknown as object } });
-    args = { productType: job.productType as "ev_charger" | "bess_ems", evaluation: job.productType === "ev_charger" ? evaluateCharger(o, inputs) : evaluateBess(o, inputs),
+    args = { productType: job.productType as "ev_charger" | "bess_ems" | "iot_device",
+      evaluation: job.productType === "ev_charger" ? evaluateCharger(o, inputs) : job.productType === "iot_device" ? evaluateIot(o, inputs as IotInputs) : evaluateBess(o, inputs),
       details: findings(o), simulated: o.simulated, oem: inputs.oem, model: inputs.model, deviceName: inputs.assetSsid || null, tester: inputs.tester,
       disclosure: inputs.disclosure };
   }

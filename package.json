@@ -2,7 +2,7 @@
   "name": "zipsure-bms",
   "version": "0.1.0",
   "private": true,
-  "description": "Zipsure AI — wireless security testing for EV battery BMS (AIS-156 Cl. 6.12), EV chargers and BESS/EMS sites, with signed reports and QR records",
+  "description": "Zipsure AI — security testing for battery BMS (AIS-156 Cl. 6.12), EV chargers, connected devices (EN 303 645 / TEC 31318), BESS/EMS sites, grid plants and vehicles, with signed reports and QR records",
   "scripts": {
     "dev": "next dev",
     "build": "prisma generate && next build",

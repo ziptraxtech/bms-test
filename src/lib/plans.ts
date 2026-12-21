@@ -38,7 +38,7 @@ export const FREE_TRIAL_TESTS = 1;
 /** The free test covers wireless testing only, and its report shows only the wireless checks:
  *  the BMS over Bluetooth, and the commissioning Wi-Fi / Bluetooth exposure of chargers and BESS sites.
  *  Vehicle CAN, network probes, the other checks, the signed file, the QR record and audits are paid. */
-export const FREE_CHECKS: Record<string, number[]> = { bms: [1, 2, 3, 7], ev_charger: [1], bess_ems: [1] };
+export const FREE_CHECKS: Record<string, number[]> = { bms: [1, 2, 3, 7], ev_charger: [1], bess_ems: [1], iot_device: [1] };
 export const isFreeProduct = (productType: string) => productType in FREE_CHECKS;
 
 /** One report unlocked: for individuals this includes the full signed report, its QR record and the audit report;
@@ -79,6 +79,6 @@ export function chargeDecision(i: { role: string; productType: string; simulated
   if (i.profileComplete === false) return { error: "Sign in with your email and add your mobile number and EV brand and model before testing." };
   if (i.credits >= 1) return { charge: true, tier: "full" };
   if (isFreeProduct(i.productType) && i.freeUsed < FREE_TRIAL_TESTS) return { charge: false, tier: "free" };
-  if (!isFreeProduct(i.productType)) return { error: "Vehicle CAN tests are paid. Buy credits or an annual plan under Plans & billing." };
+  if (!isFreeProduct(i.productType)) return { error: "This test type is paid (the free test covers wireless checks only). Buy credits or an annual plan under Plans & billing." };
   return { error: "You've used your free wireless test. Further tests are paid: buy credits, or unlock the full report of your free test. Simulators stay free." };
 }

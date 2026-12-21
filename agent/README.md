@@ -1,6 +1,6 @@
 # Zipsure field agent
 
-Runs Zipsure AI's on-site tests for products a browser can't reach: **EV chargers**, **BESS / EMS sites under 50 MW**, and **EV cars and e-buses over CAN** (listen-only). It pairs to a Zipsure account, picks up tests queued in the web app, asks the tester on site to confirm, probes, and uploads what it saw. The server grades it and issues the signed report.
+Runs Zipsure AI's on-site tests for products a browser can't reach: **EV chargers**, **Wi-Fi and connected devices** (solar dongles, ACs, appliances, meters, gateways, Zeflash), **BESS / EMS sites under 50 MW**, **grid-scale plants of 50 MW and above** (listen-only, on a mirror port), and **EV cars and e-buses over CAN** (listen-only). It pairs to a Zipsure account, picks up tests queued in the web app, asks the tester on site to confirm, probes, and uploads what it saw. The server grades it and issues the signed report.
 
 Pure Python standard library (3.9+). Runs on a laptop (Linux, Windows, macOS) or a Raspberry Pi. Bluetooth scanning needs the optional `bleak` package.
 
@@ -53,6 +53,7 @@ Passive analysis decodes SAE J1939 (PGN, source address, address claims, DM1/DM1
 | `zipsure_agent/api.py` | Pairing, polling, upload; token stored with 0600 permissions |
 | `zipsure_agent/lab.py` | Mock "open" and "hardened" chargers on 127.0.0.2 / 127.0.0.3 |
 | `zipsure_agent/can/` | CAN: candump format, SocketCAN listen-only capture, J1939 decoding, passive analysis, whitelisted diagnostic reads, simulated buses |
+| `zipsure_agent/plant/` | Grid plants: pcap/pcapng reader, listen-only AF_PACKET capture (no send path), Modbus / DNP3 / IEC 104 command decoding, simulated plant captures |
 | `zeflash/` | ESP32-S3 TWAI listen-only reference and the capture contract for Zeflash |
 
 ## Tests
@@ -66,3 +67,15 @@ The observations the lab produces are saved as `tests/fixtures/lab-site.json` in
 ## The Android app later
 
 The agent talks to four endpoints: `POST /api/agent/pair`, `POST /api/agent/jobs/next`, `POST /api/agent/jobs/{id}/result`, and the job's scope and observations JSON. An Android app can implement the same contract (with native Wi-Fi scan, BLE and TCP sockets) without any server change.
+
+## Grid-scale plants (listen-only)
+
+```
+sudo ip link set eth1 up                       # the mirror-port interface: up, but no IP address
+sudo zipsure-agent run                         # picks up the plant job queued in the web app and listens
+zipsure-agent run --capture plant.pcap         # or analyse a capture the plant team took (tcpdump / Wireshark)
+zipsure-agent plant-analyze --file plant.pcap --masters 10.10.0.5   # offline summary
+zipsure-agent plant-demo --out demo.pcap [--secure]                 # simulated capture for training
+```
+
+The plant module only reads from its socket; there is no transmit path. The interface's transmit counter is compared before and after, and any packets the operating system sent are reported (and fail the "passive capture" check).

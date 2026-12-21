@@ -5,7 +5,7 @@
 //   4   u8  format version (3; 2 for battery-only files issued before product types)
 //   5   u8  verdict (0 FIT, 1 CONDITIONAL, 2 UNFIT)
 //   6   u8  grade (ASCII A–D)
-//   7   u8  category (ASCII L/M/N)
+//   7   u8  category (ASCII L/M/N, S for stationary storage, - when not a pack)
 //   8   21  BPAN (ASCII, space padded; spaces when the asset is not a battery pack)
 //   29  12  report ID (ASCII, space padded)
 //   41  u32 issued, Unix seconds
@@ -16,7 +16,8 @@
 //   52  u8  cell count      53 u8 sensor count
 //   54  u8  test count      55 u8 uniformity score (255 = n/a)
 //   56  u8  flags (bit0 simulated)
-//   57  u8  product type (0 battery BMS, 1 EV charger on site, 2 BESS / EMS site, 3 vehicle CAN)   [v3]
+//   57  u8  product type (0 battery BMS, 1 EV charger on site, 2 BESS / EMS site, 3 vehicle CAN, 4 Wi-Fi / IoT device,
+//           5 grid-scale plant (listen-only), 6 charger two-channel cross-check)   [v3]
 //   58  6   reserved
 //   64  cells (u16 mV each), temperatures (i16 °C×10 each), tests (u8 id, u8 outcome)
 //   …   strings, each u8 length + UTF-8: OEM, model, tester, signing key ID, asset ID [v3]
@@ -27,7 +28,7 @@ import type { Grade, TestOutcome, VerdictName } from "../bms/types.ts";
 export const MAGIC = "ZSR2";
 const VERDICTS: VerdictName[] = ["FIT", "CONDITIONAL", "UNFIT"];
 const OUTCOMES: TestOutcome[] = ["pass", "warn", "fail", "na"];
-export const PRODUCT_CODES = ["bms", "ev_charger", "bess_ems", "vehicle_can"] as const;
+export const PRODUCT_CODES = ["bms", "ev_charger", "bess_ems", "vehicle_can", "iot_device", "grid_plant", "charger_crosscheck"] as const;
 export type ProductCode = (typeof PRODUCT_CODES)[number];
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -37,7 +38,7 @@ export interface BinReport {
   productType: ProductCode;
   assetId: string; // BPAN for battery packs, serial number or site asset ID otherwise
   bpan: string; // "" when the asset is not a battery pack
-  category: "L" | "M" | "N" | "-";
+  category: "L" | "M" | "N" | "S" | "-";
   verdict: VerdictName;
   grade: Grade;
   issuedAt: number; // ms

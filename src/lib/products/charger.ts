@@ -17,6 +17,8 @@ export const CHARGER_TESTS: TestDef[] = [
   { id: 8, group: "Command", title: "OCPP link to the CMS", description: "Security profile and transport of the charger's backend link, as shown in the CMS.", safetyCritical: true },
   { id: 9, group: "Access", title: "Attack surface", description: "How many TCP services the charger exposes on the site network." },
   { id: 10, group: "Conditions", title: "Default configuration and disclosure", description: "Tested as delivered; manufacturer disclosure recorded." },
+  { id: 11, group: "Command", title: "Remote commands from the CMS", description: "Reset, unlock, configuration and firmware commands need an authorized, logged operator in the CMS.", safetyCritical: true },
+  { id: 12, group: "Integrity", title: "Signed firmware updates via OCPP", description: "The CMS pushes firmware as signed updates the charger verifies before installing." },
 ];
 const SAFETY = CHARGER_TESTS.filter((t) => t.safetyCritical).map((t) => t.id);
 
@@ -46,6 +48,14 @@ export function evaluateCharger(o: SiteObservations, inputs: SiteInputs): Evalua
   else r.push({ id: 9, outcome: ports.length > 3 ? "warn" : "pass", note: `${ports.length} open TCP port(s): ${fmtHosts(ports.map(String))}.` });
 
   r.push(disclosureCheck(10, inputs));
+
+  const rc = oc?.remoteCommandAuth ?? "unknown", fw = oc?.signedFirmware ?? "unknown";
+  r.push(rc === "yes" ? { id: 11, outcome: "pass", note: "Remote commands need an authorized operator and are logged in the CMS." }
+    : rc === "no" ? { id: 11, outcome: "fail", note: "Any CMS user can reset, unlock or reconfigure the charger remotely." }
+    : { id: 11, outcome: "warn", note: "Authorization of remote commands in the CMS was not checked." });
+  r.push(fw === "yes" ? { id: 12, outcome: "pass", note: "Firmware is pushed as signed updates (SignedUpdateFirmware)." }
+    : fw === "no" ? { id: 12, outcome: "fail", note: "Firmware updates are not signed: a tampered image would install." }
+    : { id: 12, outcome: "warn", note: "Firmware update signing was not checked in the CMS." });
 
   if (unreachable) for (const x of r) if ([2, 3, 4, 5, 6, 7].includes(x.id)) { x.outcome = "na"; x.note = "Charger not reachable from the agent."; }
   const grade = gradeFor(r, SAFETY);
