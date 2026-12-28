@@ -19,7 +19,7 @@ export const IssueSchema = z.object({
   oem: text(80),
   bmsModel: text(80),
   tester: text(80),
-  authorised: z.literal(true, { errorMap: () => ({ message: "Testing needs the owner's or manufacturer's authorization" }) }),
+  authorised: z.literal(true, { error: "Testing needs the owner's or manufacturer's authorization" }),
   observations: z.object({
     deviceName: text(64),
     simulated: z.boolean(),

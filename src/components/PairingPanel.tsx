@@ -4,6 +4,8 @@ import { useState } from "react";
 import { KeyRound } from "lucide-react";
 import { Button, Notice } from "./ui";
 
+const INSTALL = `pip install "zipsure-agent @ git+https://github.com/ziptraxtech/bms-test.git#subdirectory=agent"`;
+
 export function PairingPanel({ server }: { server: string }) {
   const [code, setCode] = useState<{ code: string; expiresAt: string } | null>(null);
   const [err, setErr] = useState("");
@@ -21,7 +23,9 @@ export function PairingPanel({ server }: { server: string }) {
   return (
     <div className="space-y-4">
       <ol className="list-decimal space-y-1.5 pl-5 text-[15px]">
-        <li>On the laptop or Raspberry Pi going to site, install the agent: <code className="rounded bg-surface px-1.5 py-0.5 font-mono text-[13px]">pip install ./agent</code> (Python 3.9+; add <code className="font-mono text-[13px]">[ble]</code> for Bluetooth).</li>
+        <li>On the laptop or Raspberry Pi going to site, install the agent (Python 3.9+):
+          <pre className="mt-1.5 overflow-x-auto rounded-lg bg-surface p-2.5 font-mono text-[13px]">{INSTALL}</pre>
+          <span className="text-sm text-muted">For Bluetooth tests, use <code className="font-mono">zipsure-agent[ble]</code> in place of <code className="font-mono">zipsure-agent</code>.</span></li>
         <li>Make a pairing code here, then run the command it shows. The code works once, for 10 minutes.</li>
         <li>On site, run <code className="rounded bg-surface px-1.5 py-0.5 font-mono text-[13px]">zipsure-agent run</code>. It picks up tests you queue and asks for confirmation before each one.</li>
       </ol>

@@ -15,5 +15,5 @@ ble = ["bleak>=0.22"]
 [project.scripts]
 zipsure-agent = "zipsure_agent.cli:main"
 
-[tool.setuptools]
-packages = ["zipsure_agent"]
+[tool.setuptools.packages.find]
+include = ["zipsure_agent", "zipsure_agent.*"]

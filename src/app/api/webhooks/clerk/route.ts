@@ -5,7 +5,7 @@ import { normalizePhone } from "@/lib/profile";
 
 // Keeps the Neon copy of email / verified phone in step with Clerk, and anonymises deleted users while keeping
 // their issued reports (which other people may hold QR codes for). Signing secret: CLERK_WEBHOOK_SIGNING_SECRET.
-// Subscribe to user.updated and user.deleted in the Clerk dashboard, pointing at /cybersafe/api/webhooks/clerk.
+// Subscribe to user.updated and user.deleted in the Clerk dashboard, pointing at <APP_URL>/api/webhooks/clerk.
 
 interface ClerkUserData {
   id: string;
@@ -42,7 +42,7 @@ export async function POST(req: Request) {
     if (user) {
       await prisma.user.update({
         where: { id: user.id },
-        data: { clerkId: `deleted_${user.id}`, email: `deleted+${user.id}@invalid.zipsureai.com`, name: "Deleted user", phone: null, phoneVerified: false, organisation: null, gstin: null },
+        data: { clerkId: `deleted_${user.id}`, email: `deleted+${user.id}@invalid.zipsureai.com`, name: "Deleted user", phone: null, phoneVerified: false, organisation: null, companyName: null, gstin: null, evBrand: null, evModel: null },
       });
       await prisma.agent.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } });
     }

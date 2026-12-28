@@ -463,6 +463,9 @@ export default function Landing() {
             <Link href="/verify" className="hover:text-white">Verify a report</Link>
             <Link href="/sign-in" className="hover:text-white">Sign in</Link>
             <Link href="/sign-up" className="hover:text-white">Create account</Link>
+            <Link href="/terms" className="hover:text-white">Terms</Link>
+            <Link href="/privacy" className="hover:text-white">Privacy</Link>
+            <Link href="/refunds" className="hover:text-white">Refunds</Link>
           </nav>
         </div>
       </footer>

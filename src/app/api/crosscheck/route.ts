@@ -11,7 +11,7 @@ const Schema = z.object({
   assetId: z.string().trim().min(3, "Enter the charger serial").max(64),
   siteName: z.string().trim().min(2, "Enter the site name").max(120),
   oem: text(80), model: text(80), tester: text(80),
-  authorised: z.literal(true, { errorMap: () => ({ message: "Testing needs the charger owner's authorization" }) }),
+  authorised: z.literal(true, { error: "Testing needs the charger owner's authorization" }),
   /** "matching" / "tampered" use the built-in sample session (free, marked simulated). "upload" uses the two files. */
   source: z.enum(["upload", "matching", "tampered"]),
   ocpp: z.string().max(MAX_FILE).default(""),

@@ -28,7 +28,7 @@ export const SiteJobSchema = z.object({
   oem: text(80), model: text(80), tester: text(80),
   assetSsid: text(64), assetBleName: text(64),
   defaultConfig: z.boolean(),
-  authorised: z.literal(true, { errorMap: () => ({ message: "Testing needs the site owner's written authorization" }) }),
+  authorised: z.literal(true, { error: "Testing needs the site owner's written authorization" }),
   disclosure: z.object({ chipset: text(120), profiles: text(120), services: text(400), pairingMethod: text(120), commands: text(2000) }),
   ocpp: z.object({ transport: z.enum(["wss", "ws", "unknown"]), securityProfile: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]).nullable(),
     remoteCommandAuth: yn.default("unknown"), signedFirmware: yn.default("unknown") }).optional(),
@@ -45,7 +45,7 @@ export const SiteJobSchema = z.object({
   if (j.productType === "iot_device" && (!j.deviceCategory || !j.connectivity || !j.evidence)) ctx.addIssue({ code: "custom", message: "Choose the device type and fill in the evidence" });
 });
 
-const ipList = z.string().trim().max(2000).default("").transform((s) => s.split(/[\s,]+/).filter(Boolean)).superRefine((xs, ctx) => {
+const ipList = z.string().trim().max(2000).prefault("").transform((s) => s.split(/[\s,]+/).filter(Boolean)).superRefine((xs, ctx) => {
   for (const ip of xs) if (!/^(\d{1,3}\.){3}\d{1,3}$/.test(ip)) ctx.addIssue({ code: "custom", message: `"${ip}" is not an IPv4 address` });
 });
 export const PlantJobSchema = z.object({
@@ -60,7 +60,7 @@ export const PlantJobSchema = z.object({
   source: z.enum(["live", "file"]),
   iface: z.string().trim().regex(/^[a-z0-9._-]{1,15}$/i, "Interface name like eth1").default("eth1"),
   seconds: z.number().int().min(30).max(3600),
-  authorised: z.literal(true, { errorMap: () => ({ message: "Testing needs the plant owner's written authorization" }) }),
+  authorised: z.literal(true, { error: "Testing needs the plant owner's written authorization" }),
   governance: z.object({ ciso: yn, incidentReporting: yn, vendorEvidence: yn }),
 });
 
@@ -80,7 +80,7 @@ export const VehicleJobSchema = z.object({
   active: z.boolean(),
   captureListenOnly: z.boolean().default(false),
   defaultConfig: z.boolean(),
-  authorised: z.literal(true, { errorMap: () => ({ message: "Testing needs the vehicle owner's or fleet operator's written authorization" }) }),
+  authorised: z.literal(true, { error: "Testing needs the vehicle owner's or fleet operator's written authorization" }),
   disclosure: z.object({ secoc: yesNo, gateway: yesNo, diagWritesProtected: yesNo, telematicsAuth: yesNo, canDeviceListenOnlyHw: yesNo, notes: text(1000) }),
 });
 
@@ -118,8 +118,8 @@ const VehicleObservationsSchema = z.object({
     dm13Seen: z.boolean(), dm1ActiveDtcs: z.number().int(), vin: s(40), componentId: s(120), requestsFrom: z.array(z.number().int()).max(60) }),
   diag: z.object({ obdRequests: z.number().int(), udsRequests: z.number().int(), udsWriteServices: z.array(s(40)).max(10), sources: z.array(s(40)).max(40) }),
   timingAnomalies: z.array(z.object({ id: s(12), note: s(200) })).max(20),
-  active: z.object({ performed: z.boolean(), obdResponders: z.array(s(12)).max(16), obdPidsSupported: z.record(s(16)), obdVin: s(40),
-    udsVin: z.record(s(40)), j1939Vin: s(40), j1939ComponentId: s(120), framesSent: z.array(s(40)).max(40), notes: z.array(s(200)).max(20) }).nullable(),
+  active: z.object({ performed: z.boolean(), obdResponders: z.array(s(12)).max(16), obdPidsSupported: z.record(z.string(), s(16)), obdVin: s(40),
+    udsVin: z.record(z.string(), s(40)), j1939Vin: s(40), j1939ComponentId: s(120), framesSent: z.array(s(40)).max(40), notes: z.array(s(200)).max(20) }).nullable(),
   errors: z.array(s(300)).max(50),
 });
 

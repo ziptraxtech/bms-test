@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { activePlan, coverEnds, liveTestAllowance } from "@/lib/entitlements";
@@ -115,6 +116,7 @@ export default async function Billing() {
           </ul>
         )}
       </Card>
+      <p className="mt-4 text-sm text-muted">Payments are processed by Razorpay. Refunds are reviewed case by case; see the <Link href="/refunds" className="text-cobalt-600 hover:underline">refund policy</Link> and <Link href="/terms" className="text-cobalt-600 hover:underline">terms</Link>.</p>
     </>
   );
 }

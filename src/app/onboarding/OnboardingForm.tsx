@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useActionState, useState } from "react";
 import { completeOnboarding, type OnboardingState } from "./actions";
 import { EV_BRANDS } from "@/lib/profile";
@@ -66,7 +67,7 @@ export function OnboardingForm({ initial, email }: {
 
       <label className="flex gap-2 text-sm text-muted">
         <input type="checkbox" name="consent" required className="mt-1" />
-        <span>I will only test devices I own or have written permission to test, and I agree to the terms and privacy policy.</span>
+        <span>I will only test devices I own or have written permission to test, and I agree to the <Link href="/terms" target="_blank" className="text-cobalt-600 underline">terms</Link> and <Link href="/privacy" target="_blank" className="text-cobalt-600 underline">privacy policy</Link>.</span>
       </label>
 
       {state?.error && <p role="alert" className="rounded-lg bg-fail-bg px-3 py-2 text-sm text-fail">{state.error}</p>}

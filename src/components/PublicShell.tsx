@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ShieldCheck } from "lucide-react";
 import { currentUser } from "@/lib/auth";
 import { LinkButton } from "./ui";
+import { LEGAL_LINKS } from "@/lib/legal";
 
 export async function PublicShell({ children }: { children: React.ReactNode }) {
   const user = await currentUser();
@@ -17,6 +18,9 @@ export async function PublicShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
       <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">{children}</main>
+      <footer className="no-print mx-auto flex max-w-5xl flex-wrap gap-4 px-4 pb-8 text-sm text-muted sm:px-6">
+        {LEGAL_LINKS.map((l) => <Link key={l.href} href={l.href} className="hover:text-ink hover:underline">{l.label}</Link>)}
+      </footer>
     </div>
   );
 }

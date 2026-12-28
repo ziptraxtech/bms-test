@@ -17,7 +17,7 @@ const Schema = z.object({
   organisation: z.string().trim().max(120).optional(),
   gstin: z.string().trim().toUpperCase().max(15).optional()
     .refine((g) => !g || /^[0-9]{2}[A-Z0-9]{10}[0-9A-Z]{3}$/.test(g), "GSTIN should be 15 characters, e.g. 06ABCDE1234F1Z5"),
-  consent: z.literal("on", { errorMap: () => ({ message: "Please accept the terms to continue." }) }),
+  consent: z.literal("on", { error: "Please accept the terms to continue." }),
 });
 
 /** Creates or updates the CyberSafe account for the signed-in Clerk user, with mobile number and EV details. */
