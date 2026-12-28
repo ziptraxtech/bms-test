@@ -7,7 +7,7 @@ import { LEGAL_LINKS } from "@/lib/legal";
 export async function PublicShell({ children }: { children: React.ReactNode }) {
   const user = await currentUser();
   return (
-    <div className="min-h-dvh bg-surface">
+    <div className="app-shell min-h-dvh bg-surface">
       <header className="no-print border-b border-line bg-white">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3 sm:px-6">
           <Link href="/" className="flex items-center gap-2.5">

@@ -12,7 +12,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     : allowance ? { label: "Free wireless test", value: allowance.freeLeft ? "Available" : "Used" }
     : { label: "Live-test credits", value: user.credits };
   return (
-    <div className="min-h-dvh bg-surface">
+    <div className="app-shell min-h-dvh bg-surface">
       <Sidebar name={user.name} email={user.email} meter={meter} admin={admin} />
       <main className="px-4 py-6 sm:px-6 lg:ml-64 lg:px-10 lg:py-10">
         <div className="mx-auto max-w-6xl">{children}</div>

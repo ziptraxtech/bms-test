@@ -61,5 +61,8 @@
 
 @media print {
   aside, nav, .no-print { display: none !important; }
-  main { padding: 0 !important; }
+  /* The app shell reserves 16rem for the sidebar and paints a tinted background; neither belongs on paper. */
+  main { padding: 0 !important; margin: 0 !important; }
+  html, body, .app-shell { background: #fff !important; }
+  main > div { max-width: none !important; }
 }
