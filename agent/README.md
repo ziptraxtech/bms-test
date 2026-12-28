@@ -21,7 +21,7 @@ Other commands: `zipsure-agent status`, `zipsure-agent scan --scope 192.168.1.0/
 3. **Per-device probes** on 23 ports used by chargers, PCS/BMS gateways and EMS gear:
    - banners for FTP, SSH and Telnet
    - `GET /` on web ports, with no credentials and redirects not followed (detects login forms, Basic auth, HTTPS redirects)
-   - TLS handshakes: version, certificate verification result, whether TLS 1.0/1.1 is still accepted
+   - TLS handshakes: version, cipher, certificate verification result, whether TLS 1.0/1.1 is still accepted. When a device refuses a modern handshake, the agent retries once with old protocols and ciphers: success means the device only speaks outdated TLS (`modernRefused`); a second refusal is recorded as `handshakeRefused` (often a client certificate is required), and the report says the encryption could not be inspected rather than passing it
    - Modbus TCP: *Read Device Identification* and *Read Holding Registers* (one register). **Never a write.**
    - MQTT: CONNECT with no username, read CONNACK, DISCONNECT. No subscribe or publish.
 4. **Radio listen.** Lists Wi-Fi networks (nmcli, netsh or system_profiler) and Bluetooth advertisers. Connects to nothing.

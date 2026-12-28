@@ -1,7 +1,7 @@
 """Network probes. Every probe is read-only:
 - TCP connect checks and short banner reads, no payloads beyond a protocol greeting
 - HTTP GET / with no credentials, redirects not followed
-- TLS handshakes (one normal, one limited to TLS 1.0/1.1)
+- TLS handshakes (one normal, one limited to TLS 1.0/1.1, and an old-cipher retry when the normal one is refused)
 - Modbus TCP: Read Device Identification (FC 43/14) and Read Holding Registers (FC 3, one register). Never a write.
 - MQTT: CONNECT with no username, read CONNACK, DISCONNECT. No subscribe, no publish.
 No passwords are ever tried."""
@@ -60,10 +60,37 @@ def _unverified_ctx():
     return ctx
 
 
+def _legacy_ctx():
+    """Unverified context that also offers TLS 1.0-1.2 and old ciphers (RSA key exchange, SHA-1, CBC).
+    Used only after a normal handshake is refused, so old devices can still be inspected instead of skipped."""
+    ctx = _unverified_ctx()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        try:
+            ctx.minimum_version = ssl.TLSVersion.TLSv1
+        except (ValueError, AttributeError):
+            pass
+    try:
+        ctx.set_ciphers("ALL:@SECLEVEL=0")
+    except ssl.SSLError:
+        pass
+    return ctx
+
+
 def http_probe(ip: str, port: int, use_tls: bool) -> dict:
+    out = _http_probe(ip, port, use_tls, _unverified_ctx() if use_tls else None)
+    if use_tls and out["status"] is None and "SSL" in out.get("error", ""):
+        retry = _http_probe(ip, port, True, _legacy_ctx())
+        if retry["status"] is not None:
+            retry["legacyTlsOnly"] = True
+            return retry
+    return out
+
+
+def _http_probe(ip: str, port: int, use_tls: bool, ctx) -> dict:
     out = {"port": port, "tls": use_tls, "status": None, "loginForm": False, "basicAuth": False, "redirectsToHttps": False}
     try:
-        conn = (http.client.HTTPSConnection(ip, port, timeout=TIMEOUT, context=_unverified_ctx()) if use_tls
+        conn = (http.client.HTTPSConnection(ip, port, timeout=TIMEOUT, context=ctx) if use_tls
                 else http.client.HTTPConnection(ip, port, timeout=TIMEOUT))
         conn.request("GET", "/", headers={"User-Agent": "ZipsureAgent/0.1 (authorised site test)", "Accept": "text/html"})
         r = conn.getresponse()
@@ -77,6 +104,13 @@ def http_probe(ip: str, port: int, use_tls: bool) -> dict:
             out["title"] = re.sub(r"\s+", " ", m.group(1)).strip()[:200]
         out["basicAuth"] = r.status == 401 and bool(r.getheader("WWW-Authenticate"))
         out["loginForm"] = bool(re.search(r"<input[^>]+type=[\"']?password", body, re.I))
+        if not out["loginForm"] and r.status == 200:
+            # Many devices draw their login box with JavaScript, so the HTML has no password field. A page that says
+            # "login" or is little more than script tags is flagged so the report asks for a manual check
+            # instead of claiming the page opens without a login.
+            text = re.sub(r"<script.*?</script>|<style.*?</style>|<[^>]+>", " ", body, flags=re.I | re.S)
+            scripts = len(re.findall(r"<script\b", body, re.I))
+            out["loginHint"] = bool(re.search(r"\b(log ?in|sign ?in|password|passwd|username)\b", body, re.I)) or (scripts >= 3 and len(text.split()) < 40)
         loc = r.getheader("Location") or ""
         out["redirectsToHttps"] = 300 <= r.status < 400 and loc.lower().startswith("https://")
         # A redirect to a login page counts as a login.
@@ -87,18 +121,36 @@ def http_probe(ip: str, port: int, use_tls: bool) -> dict:
     return out
 
 
+def _handshake(ip: str, port: int, ctx):
+    with socket.create_connection((ip, port), timeout=TIMEOUT) as raw:
+        with ctx.wrap_socket(raw, server_hostname=ip) as s:
+            return s.version(), (s.cipher() or ("",))[0]
+
+
 def tls_probe(ip: str, port: int) -> dict:
     out = {"port": port}
+    modern = True
     try:
-        with socket.create_connection((ip, port), timeout=TIMEOUT) as raw:
-            with _unverified_ctx().wrap_socket(raw, server_hostname=ip) as s:
-                out["version"] = s.version()
-    except (OSError, ssl.SSLError) as e:
+        out["version"], out["cipher"] = _handshake(ip, port, _unverified_ctx())
+    except ssl.SSLError as e:
+        # Refused with today's settings. Retry with old protocols and ciphers: if that works, the device only
+        # speaks outdated TLS; if it still fails, it may want a client certificate. Either way, say so.
+        try:
+            out["version"], out["cipher"] = _handshake(ip, port, _legacy_ctx())
+            out["modernRefused"] = True
+            modern = False
+        except (OSError, ssl.SSLError):
+            out["error"] = str(e)[:200]
+            out["handshakeRefused"] = True
+            return out
+    except OSError as e:
         out["error"] = str(e)[:200]
         return out
     # Second handshake with full verification tells us why a certificate would be rejected.
     try:
-        ctx = ssl.create_default_context()
+        ctx = ssl.create_default_context() if modern else _legacy_ctx()
+        ctx.verify_mode = ssl.CERT_REQUIRED
+        ctx.load_default_certs()
         ctx.check_hostname = False
         with socket.create_connection((ip, port), timeout=TIMEOUT) as raw:
             with ctx.wrap_socket(raw, server_hostname=ip):
@@ -184,20 +236,34 @@ def mqtt_probe(ip: str, port: int, use_tls: bool) -> dict:
     var = b"\x00\x04MQTT\x04\x02\x00\x1e"  # MQTT 3.1.1, clean session, keepalive 30 s, no username/password
     payload = struct.pack(">H", len(client_id)) + client_id
     pkt = bytes([0x10, len(var) + len(payload)]) + var + payload
-    try:
-        raw = socket.create_connection((ip, port), timeout=TIMEOUT)
-        s = _unverified_ctx().wrap_socket(raw, server_hostname=ip) if use_tls else raw
-        with s:
-            s.settimeout(TIMEOUT)
-            s.sendall(pkt)
-            r = s.recv(4)
-            if len(r) >= 4 and r[0] == 0x20:
-                out["returnCode"] = r[3]
-                out["anonymousAccepted"] = r[3] == 0
-                s.sendall(b"\xe0\x00")
-    except (OSError, ssl.SSLError):
-        pass
+    # With TLS, a refused handshake is retried once with old protocols and ciphers (see _legacy_ctx).
+    for ctx in ((_unverified_ctx(), _legacy_ctx()) if use_tls else (None,)):
+        try:
+            _mqtt_connect(ip, port, ctx, pkt, out)
+            return out
+        except ssl.SSLError:  # subclass of OSError, so caught first
+            continue
+        except OSError:
+            return out
+    out["handshakeRefused"] = True
     return out
+
+
+def _mqtt_connect(ip: str, port: int, ctx, pkt: bytes, out: dict) -> None:
+    raw = socket.create_connection((ip, port), timeout=TIMEOUT)
+    try:
+        s = ctx.wrap_socket(raw, server_hostname=ip) if ctx else raw
+    except BaseException:
+        raw.close()
+        raise
+    with s:
+        s.settimeout(TIMEOUT)
+        s.sendall(pkt)
+        r = s.recv(4)
+        if len(r) >= 4 and r[0] == 0x20:
+            out["returnCode"] = r[3]
+            out["anonymousAccepted"] = r[3] == 0
+            s.sendall(b"\xe0\x00")
 
 
 def probe_host(ip: str, is_target: bool, ports=PORTS) -> dict:

@@ -18,6 +18,13 @@ import threading
 OPEN, HARDENED = "127.0.0.2", "127.0.0.3"
 
 
+class HTTPServer(http.server.ThreadingHTTPServer):
+    """ThreadingHTTPServer without its reverse-DNS lookup of the host name, which can stall for half a minute."""
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 class _TCP(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
     daemon_threads = True
@@ -86,7 +93,7 @@ def start() -> list:
     servers = []
 
     def serve(addr, port, handler, tls=None):
-        srv = (http.server.ThreadingHTTPServer if issubclass(handler, http.server.BaseHTTPRequestHandler) else _TCP)((addr, port), handler)
+        srv = (HTTPServer if issubclass(handler, http.server.BaseHTTPRequestHandler) else _TCP)((addr, port), handler)
         srv.daemon_threads = True
         srv.handle_error = lambda *a: None
         if tls:

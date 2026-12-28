@@ -3,10 +3,15 @@
 import type { Disclosure, TestResult } from "../bms/types.ts";
 
 export interface OpenPort { port: number; service: string; banner?: string }
-export interface HttpProbe { port: number; tls: boolean; status: number | null; server?: string; title?: string; loginForm: boolean; basicAuth: boolean; redirectsToHttps: boolean; error?: string }
-export interface TlsProbe { port: number; version?: string; certExpired?: boolean; selfSigned?: boolean; legacyAccepted?: boolean; error?: string }
+export interface HttpProbe { port: number; tls: boolean; status: number | null; server?: string; title?: string; loginForm: boolean; basicAuth: boolean; redirectsToHttps: boolean; legacyTlsOnly?: boolean;
+  /** No password field in the HTML, but the page mentions a login or is a script shell: the login is probably drawn by JavaScript. */
+  loginHint?: boolean; error?: string }
+/** modernRefused: only answered once the agent offered old protocols or ciphers. handshakeRefused: refused even then
+ *  (often a client certificate is required), so nothing about its encryption could be inspected. */
+export interface TlsProbe { port: number; version?: string; cipher?: string; certExpired?: boolean; selfSigned?: boolean; legacyAccepted?: boolean;
+  modernRefused?: boolean; handshakeRefused?: boolean; error?: string }
 export interface ModbusProbe { port: number; reachable: boolean; readOk: boolean; deviceId?: string; exceptionCode?: number }
-export interface MqttProbe { port: number; tls: boolean; anonymousAccepted: boolean; returnCode?: number }
+export interface MqttProbe { port: number; tls: boolean; anonymousAccepted: boolean; returnCode?: number; handshakeRefused?: boolean }
 
 export interface SiteHost {
   ip: string;
@@ -90,26 +95,43 @@ export function wifiCheck(id: number, o: SiteObservations, ssid: string, bleName
   return { id, outcome: "pass", note: ssid ? `"${ssid}" was not broadcasting; no open Wi-Fi seen on site.` : "No open or weak Wi-Fi seen on site." };
 }
 
+/** Sorts TLS probes into what they show. Only "inspected" probes can support a pass. */
+export function tlsFindings(hosts: SiteHost[]) {
+  const probes = hosts.flatMap((h) => h.tls.map((t) => ({ ...t, ip: h.ip, at: `${h.ip}:${t.port}` })));
+  const inspected = probes.filter((t) => t.version);
+  const ats = (xs: typeof probes) => xs.map((t) => t.at);
+  return {
+    probes, inspected,
+    legacy: ats(inspected.filter((t) => t.legacyAccepted)),
+    oldCiphers: ats(inspected.filter((t) => t.modernRefused && !t.legacyAccepted)),
+    expired: ats(inspected.filter((t) => t.certExpired)),
+    selfSigned: ats(inspected.filter((t) => t.selfSigned)),
+    uninspected: ats(probes.filter((t) => !t.version)),
+  };
+}
+
 export function tlsCheck(id: number, hosts: SiteHost[]): TestResult {
-  const probes = hosts.flatMap((h) => h.tls.map((t) => ({ ...t, ip: h.ip })));
-  if (!probes.length) return { id, outcome: "na", note: "No TLS services found." };
-  const legacy = probes.filter((t) => t.legacyAccepted).map((t) => `${t.ip}:${t.port}`);
-  const expired = probes.filter((t) => t.certExpired).map((t) => `${t.ip}:${t.port}`);
-  const self = probes.filter((t) => t.selfSigned).map((t) => `${t.ip}:${t.port}`);
-  if (legacy.length || expired.length) {
-    return { id, outcome: "fail", note: [legacy.length && `TLS 1.0/1.1 accepted on ${fmtHosts(legacy)}`, expired.length && `expired certificate on ${fmtHosts(expired)}`].filter(Boolean).join("; ") + "." };
-  }
-  if (self.length) return { id, outcome: "warn", note: `Self-signed certificate on ${fmtHosts(self)}; clients cannot tell it from an impostor.` };
-  return { id, outcome: "pass", note: `${probes.length} TLS service(s) use TLS 1.2+ with valid certificates.` };
+  const f = tlsFindings(hosts);
+  if (!f.probes.length) return { id, outcome: "na", note: "No TLS services found." };
+  const fails = [f.legacy.length && `TLS 1.0/1.1 accepted on ${fmtHosts(f.legacy)}`,
+    f.oldCiphers.length && `only outdated ciphers accepted on ${fmtHosts(f.oldCiphers)}`,
+    f.expired.length && `expired certificate on ${fmtHosts(f.expired)}`].filter(Boolean);
+  if (fails.length) return { id, outcome: "fail", note: fails.join("; ") + "." };
+  const warns = [f.selfSigned.length && `self-signed certificate on ${fmtHosts(f.selfSigned)}; clients cannot tell it from an impostor`,
+    f.uninspected.length && `${fmtHosts(f.uninspected)} refused the agent's TLS handshake even with older settings, so its encryption and certificate could not be checked (it may require a client certificate)`].filter(Boolean);
+  if (warns.length) return { id, outcome: "warn", note: warns.join("; ") + "." };
+  return { id, outcome: "pass", note: `${f.inspected.length} TLS service(s) use TLS 1.2+ with valid certificates.` };
 }
 
 export function webAdminCheck(id: number, hosts: SiteHost[], label: string): TestResult {
   const pages = hosts.flatMap((h) => h.http.filter((p) => p.status !== null).map((p) => ({ ...p, ip: h.ip })));
   if (!pages.length) return { id, outcome: "pass", note: `No ${label} exposed.` };
-  const noLogin = pages.filter((p) => p.status === 200 && !p.loginForm && !p.basicAuth && !p.redirectsToHttps);
+  const noLogin = pages.filter((p) => p.status === 200 && !p.loginForm && !p.basicAuth && !p.redirectsToHttps && !p.loginHint);
+  const hinted = pages.filter((p) => p.status === 200 && !p.loginForm && !p.basicAuth && p.loginHint);
   const plain = pages.filter((p) => !p.tls && !p.redirectsToHttps);
   const at = (xs: typeof pages) => fmtHosts(xs.map((p) => `${p.ip}:${p.port}`));
   if (noLogin.length) return { id, outcome: "fail", note: `${label} opens with no login on ${at(noLogin)}. Tester to confirm settings are reachable.` };
+  if (hinted.length) return { id, outcome: "warn", note: `${label} on ${at(hinted)} appears to draw its login with JavaScript, so the agent could not confirm it. Tester to check that settings need a password.` };
   if (plain.length) return { id, outcome: "warn", note: `${label} asks for a login but over plain HTTP on ${at(plain)}: passwords travel unencrypted.` };
   return { id, outcome: "pass", note: `${label} requires a login over HTTPS.` };
 }

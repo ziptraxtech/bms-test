@@ -6,7 +6,7 @@
 import { gradeFor, verdictOf, type TestDef } from "../bms/suite.ts";
 import type { Evaluation, TestResult } from "../bms/types.ts";
 import {
-  CLEARTEXT_ADMIN, OT_PROTOCOLS, REMOTE_ACCESS, disclosureCheck, fmtHosts, wifiCheck,
+  CLEARTEXT_ADMIN, OT_PROTOCOLS, REMOTE_ACCESS, disclosureCheck, fmtHosts, tlsFindings, wifiCheck,
   type SiteHost, type SiteInputs, type SiteObservations,
 } from "./site.ts";
 
@@ -68,6 +68,26 @@ const declared = (v: YesNo, id: number, yes: string, no: string, unknown: string
 /** Network services that count as exposure on a consumer or field device. */
 const DEVICE_SERVICES: Record<number, string> = { ...CLEARTEXT_ADMIN, ...REMOTE_ACCESS, ...OT_PROTOCOLS, 80: "HTTP admin", 8080: "HTTP admin", 1883: "MQTT", 8883: "MQTT/TLS" };
 
+/** Embedded web servers that no longer get security fixes, matched on the HTTP Server header.
+ *  A banner is a strong hint, not proof (vendors can patch quietly or fake it), so a match is a warning. */
+export const END_OF_LIFE_SERVERS: { re: RegExp; why: string }[] = [
+  { re: /^Boa\/0\.9/i, why: "Boa web server, unmaintained since 2005" },
+  { re: /^RomPager\/(?:[0-3]\.|4\.(?:[0-2]\d|3[0-3])\b)/i, why: "RomPager before 4.34, affected by the Misfortune Cookie flaw (CVE-2014-9222)" },
+];
+
+export function endOfLifeServers(hosts: SiteHost[]): string[] {
+  const seen = new Map<string, { ports: number[]; why: string }>();
+  for (const h of hosts) for (const p of h.http) {
+    const hit = p.server && END_OF_LIFE_SERVERS.find((e) => e.re.test(p.server!));
+    if (!hit) continue;
+    const key = `${p.server} on ${h.ip}`;
+    const e = seen.get(key) ?? { ports: [], why: hit.why };
+    e.ports.push(p.port);
+    seen.set(key, e);
+  }
+  return [...seen].map(([k, e]) => `${k} port ${e.ports.join(", ")} (${e.why})`);
+}
+
 export function evaluateIot(o: SiteObservations, inputs: IotInputs, today = new Date()): Evaluation {
   const named = o.hosts.filter((h) => h.isTarget);
   const hosts: SiteHost[] = named.length ? named : o.hosts;
@@ -81,10 +101,14 @@ export function evaluateIot(o: SiteObservations, inputs: IotInputs, today = new 
 
   // 2. Default login: what the agent saw first, then the maker's declaration.
   const pages = hosts.flatMap((h) => h.http.filter((p) => p.status !== null).map((p) => ({ ...p, ip: h.ip })));
-  const openPages = pages.filter((p) => p.status === 200 && !p.loginForm && !p.basicAuth && !p.redirectsToHttps);
+  const openPages = pages.filter((p) => p.status === 200 && !p.loginForm && !p.basicAuth && !p.redirectsToHttps && !p.loginHint);
+  const hintedPages = pages.filter((p) => p.status === 200 && !p.loginForm && !p.basicAuth && p.loginHint);
   if (openPages.length) r.push({ id: 2, outcome: "fail", note: `The device's web page opens with no login on ${at(openPages.map((p) => `${p.ip}:${p.port}`))}.` });
   else r.push(declared(ev.uniquePassword, 2, "Each unit has its own password, or no password login exists", "Every unit ships with the same default password",
-    pages.length ? "The web page asks for a login; whether the password is unique per unit is not evidenced." : "No local login page found; whether the app uses a per-unit password is not evidenced."));
+    pages.some((p) => p.loginForm || p.basicAuth) ? "The web page asks for a login; whether the password is unique per unit is not evidenced."
+      : hintedPages.length ? "The web page appears to draw its login with JavaScript; whether the password is unique per unit is not evidenced."
+      : pages.length ? "A web page was found, but its login could not be seen; whether the password is unique per unit is not evidenced."
+      : "No local login page found; whether the app uses a per-unit password is not evidenced."));
 
   // 3. Open services.
   const svc = hosts.flatMap((h) => h.openPorts.filter((p) => DEVICE_SERVICES[p.port]).map((p) => ({ name: DEVICE_SERVICES[p.port], port: p.port, at: `${DEVICE_SERVICES[p.port]} on ${h.ip}:${p.port}` })));
@@ -97,11 +121,17 @@ export function evaluateIot(o: SiteObservations, inputs: IotInputs, today = new 
   // 4. Unencrypted local control.
   const plainLogin = pages.filter((p) => !p.tls && !p.redirectsToHttps && (p.loginForm || p.basicAuth));
   const plainPages = pages.filter((p) => !p.tls && !p.redirectsToHttps);
+  const tlsF = tlsFindings(hosts);
+  const mqttRefused = hosts.flatMap((h) => h.mqtt.filter((m) => m.handshakeRefused).map((m) => `${h.ip}:${m.port}`));
   const plainMqtt = hosts.flatMap((h) => h.mqtt.filter((m) => !m.tls).map((m) => `${h.ip}:${m.port}`));
   if (!reachable) r.push({ id: 4, outcome: "na", note: "No local service to check." });
   else if (plainLogin.length) r.push({ id: 4, outcome: "fail", note: `Login sent over plain HTTP on ${at(plainLogin.map((p) => `${p.ip}:${p.port}`))}: anyone on the network can read the password.` });
   else if (plainPages.length || plainMqtt.length)
     r.push({ id: 4, outcome: "warn", note: [plainPages.length && `plain HTTP on ${at(plainPages.map((p) => `${p.ip}:${p.port}`))}`, plainMqtt.length && `MQTT without TLS on ${at(plainMqtt)}`].filter(Boolean).join("; ") + "." });
+  else if (tlsF.legacy.length || tlsF.oldCiphers.length)
+    r.push({ id: 4, outcome: "warn", note: `Local services are encrypted, but with outdated TLS on ${at([...tlsF.legacy, ...tlsF.oldCiphers])}.` });
+  else if (tlsF.uninspected.length || mqttRefused.length)
+    r.push({ id: 4, outcome: "warn", note: `Encrypted services on ${at([...new Set([...tlsF.uninspected, ...mqttRefused])])} refused the agent's TLS handshake, so their encryption could not be inspected.` });
   else r.push({ id: 4, outcome: "pass", note: "Local services use TLS." });
 
   // 5. Commands without login (read-only probes).
@@ -110,12 +140,13 @@ export function evaluateIot(o: SiteObservations, inputs: IotInputs, today = new 
   const open5 = [...modbus.map((ip) => `Modbus registers read on ${ip}`), ...anonMqtt.map((x) => `MQTT accepted an anonymous client on ${x}`), ...openPages.map((p) => `web page with no login on ${p.ip}:${p.port}`)];
   if (!reachable) r.push({ id: 5, outcome: "na", note: "No local control interface was reachable." });
   else if (open5.length) r.push({ id: 5, outcome: "fail", note: `${at(open5)}. Read-only probe; nothing was changed.` });
+  else if (hintedPages.length) r.push({ id: 5, outcome: "warn", note: `The web page on ${at(hintedPages.map((p) => `${p.ip}:${p.port}`))} appears to draw its login with JavaScript, so the agent could not confirm it. Tester to check that settings need a password.` });
   else r.push({ id: 5, outcome: "pass", note: "Every local interface found asked for authentication or refused the probe." });
 
   // 6. Cloud link TLS; weak TLS seen locally overrides the declaration.
-  const tls = hosts.flatMap((h) => h.tls.map((t) => ({ ...t, ip: h.ip })));
-  const weakTls = tls.filter((t) => t.legacyAccepted || t.certExpired).map((t) => `${t.ip}:${t.port}`);
-  if (weakTls.length) r.push({ id: 6, outcome: "fail", note: `TLS 1.0/1.1 or an expired certificate on ${at(weakTls)}.` });
+  const weakTls = [tlsF.legacy.length && `TLS 1.0/1.1 accepted on ${at(tlsF.legacy)}`, tlsF.oldCiphers.length && `only outdated ciphers on ${at(tlsF.oldCiphers)}`,
+    tlsF.expired.length && `expired certificate on ${at(tlsF.expired)}`].filter(Boolean);
+  if (weakTls.length) r.push({ id: 6, outcome: "fail", note: `Weak TLS seen locally, so the cloud link can't be assumed safe: ${weakTls.join("; ")}.` });
   else r.push(declared(ev.cloudTls, 6, "Cloud link uses TLS and validates the server certificate", "Cloud link is unencrypted or does not validate certificates",
     "The cloud link was not evidenced. The agent can't see inside it; ask the maker or capture the device's traffic."));
 
@@ -124,8 +155,10 @@ export function evaluateIot(o: SiteObservations, inputs: IotInputs, today = new 
 
   // 8. Firmware vs advisories.
   const fw = ev.firmwareVersion.trim();
-  if (!fw) r.push({ id: 8, outcome: "warn", note: "Firmware version not recorded." });
-  else if (ev.advisories === "found") r.push({ id: 8, outcome: "fail", note: `Firmware ${fw} has published vulnerabilities. Update before deployment.` });
+  const eol = endOfLifeServers(hosts);
+  if (fw && ev.advisories === "found") r.push({ id: 8, outcome: "fail", note: `Firmware ${fw} has published vulnerabilities. Update before deployment.` });
+  else if (eol.length) r.push({ id: 8, outcome: "warn", note: `Outdated software seen: ${eol.join("; ")}. Check the maker's latest firmware.` });
+  else if (!fw) r.push({ id: 8, outcome: "warn", note: "Firmware version not recorded." });
   else if (ev.advisories === "none") r.push({ id: 8, outcome: "pass", note: `Firmware ${fw}: no public advisories found.` });
   else r.push({ id: 8, outcome: "warn", note: `Firmware ${fw} recorded but not checked against public advisories.` });
 
