@@ -57,7 +57,8 @@ fi
 
 say "3/3  Starting. Leave this window open on site; press Ctrl+C to stop."
 echo "Next time, start it with:  $DIR/bin/zipsure-agent run"
-if [ -r /dev/tty ]; then exec "$DIR/bin/zipsure-agent" run </dev/tty; else exec "$DIR/bin/zipsure-agent" run; fi
+# Piped through curl, stdin is the script itself: read the answers to "Run this test?" from the terminal instead.
+if (exec </dev/tty) 2>/dev/null; then exec "$DIR/bin/zipsure-agent" run </dev/tty; else exec "$DIR/bin/zipsure-agent" run; fi
 `;
 }
 

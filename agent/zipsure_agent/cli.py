@@ -80,7 +80,8 @@ def cmd_pair(a):
 def _cfg():
     cfg = api.load_config()
     if not cfg.get("token"):
-        sys.exit("Not paired. Run: zipsure-agent pair --server https://... --code XXXXXXXX")
+        sys.exit("Not paired yet. In Zipsure, open Field agents, click \"Get the setup command\" and paste it here.\n"
+                 "(Or by hand: zipsure-agent pair --server https://... --code XXXXXXXX)")
     return cfg
 
 
