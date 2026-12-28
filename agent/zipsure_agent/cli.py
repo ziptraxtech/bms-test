@@ -17,7 +17,9 @@ import platform
 import sys
 import time
 
-from . import VERSION, api, lab as labmod
+from urllib.parse import urlparse
+
+from . import VERSION, api, lab as labmod, netinfo
 from .can import analyze as can_analyze, bus as can_bus, simulate as can_sim
 from .can.frames import parse_candump, write_candump
 from .can.runner import run_vehicle_job
@@ -27,6 +29,19 @@ from .runner import run_job
 from .scope import ScopeError
 
 POLL_SECONDS = 10
+NETWORK_EVERY = 60  # seconds between refreshes of what the laptop knows about its network
+_net_cache = {"at": 0.0, "value": {}}
+
+
+def _network(server: str) -> dict:
+    """Local network summary for the web form (see netinfo: nothing is sent on the network). Cached for a minute."""
+    if time.time() - _net_cache["at"] > NETWORK_EVERY:
+        try:
+            _net_cache["value"] = netinfo.describe(urlparse(server).hostname or "192.0.2.1")
+        except Exception:  # never let this stop pairing or polling
+            _net_cache["value"] = {}
+        _net_cache["at"] = time.time()
+    return _net_cache["value"]
 
 
 def _confirm(job: dict, assume_yes: bool) -> bool:
@@ -57,7 +72,7 @@ def _confirm(job: dict, assume_yes: bool) -> bool:
 def cmd_pair(a):
     res = api.call(a.server, "/api/agent/pair", body={
         "code": a.code.strip().upper(), "name": a.name or platform.node() or "Zipsure agent",
-        "platform": f"{platform.system()} {platform.release()}", "version": VERSION})
+        "platform": f"{platform.system()} {platform.release()}", "version": VERSION, "network": _network(a.server)})
     api.save_config({"server": a.server.rstrip("/"), "token": res["token"], "agentId": res["agentId"], "name": res["name"]})
     print(f"Paired as \"{res['name']}\". Token saved to {api.CONFIG}")
 
@@ -72,9 +87,13 @@ def _cfg():
 def cmd_run(a):
     cfg = _cfg()
     print(f"Zipsure agent {VERSION} polling {cfg['server']} (Ctrl+C to stop)")
+    net = _network(cfg["server"])
+    if net:
+        print(f"On network {net['cidr']}: the test form in the app will offer it, plus {len(net['neighbours'])} device(s) this laptop knows.")
+    print("Waiting for tests. Queue one in the app: New test, then choose this agent.")
     while True:
         try:
-            job = api.call(cfg["server"], "/api/agent/jobs/next", cfg["token"], body={"version": VERSION})
+            job = api.call(cfg["server"], "/api/agent/jobs/next", cfg["token"], body={"version": VERSION, "network": _network(cfg["server"])})
         except api.ApiError as e:
             print(f"! {e}")
             if a.once:

@@ -1,4 +1,6 @@
 import { requireUser } from "@/lib/auth";
+import { parseAgentNetwork } from "@/lib/products/agentNetwork";
+import { appServer } from "@/lib/install";
 import { prisma } from "@/lib/db";
 import { revokeAgent } from "../../actions";
 import { PairingPanel } from "@/components/PairingPanel";
@@ -14,11 +16,11 @@ export default async function Agents() {
     where: { userId: user.id }, orderBy: [{ revokedAt: "asc" }, { lastSeenAt: "desc" }],
     include: { _count: { select: { jobs: true } } },
   });
-  const server = (process.env.APP_URL || "https://zipsureai.com/cybersafe").replace(/\/$/, "");
+  const server = appServer();
 
   return (
     <>
-      <PageHeader title="Field agents" subtitle="A browser can test Bluetooth but cannot scan a network. For chargers and BESS sites, a paired agent on a laptop or Raspberry Pi runs the on-site tests you queue here." />
+      <PageHeader title="Field agents" subtitle="A browser can test Bluetooth but cannot scan a network. For chargers, devices, sites and vehicles, the Zipsure agent on a laptop or Raspberry Pi runs the tests you queue here. Setup is one command." />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <Card title="Pair a new agent"><PairingPanel server={server} /></Card>
         <Card title="Your agents">
@@ -35,6 +37,9 @@ export default async function Agents() {
                       {a.revokedAt ? `Revoked ${fmtDate(a.revokedAt)}` : online(a.lastSeenAt) ? "Online now" : a.lastSeenAt ? `Last seen ${fmtDate(a.lastSeenAt)}` : "Never connected"}
                       {" · "}{a.platform || "unknown OS"} · agent {a.version || "?"} · {a._count.jobs} test(s)
                     </span>
+                    {!a.revokedAt && parseAgentNetwork(a.network) && (
+                      <span className="block text-sm text-muted">On network <span className="font-mono">{parseAgentNetwork(a.network)!.cidr}</span> · {parseAgentNetwork(a.network)!.neighbours.length} device(s) known</span>
+                    )}
                   </span>
                   {!a.revokedAt && (
                     <form action={revokeAgent}>

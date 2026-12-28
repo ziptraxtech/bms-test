@@ -146,6 +146,7 @@ model Agent {
   version    String?
   tokenHash  String    @unique // SHA-256 of the bearer token; the token itself is shown once to the agent
   lastSeenAt DateTime?
+  network    Json?     // { ip, cidr, gateway, neighbours[] } the agent reports, so test forms can be pre-filled
   revokedAt  DateTime?
   createdAt  DateTime  @default(now())
   jobs       Job[]

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { parseAgentNetwork } from "@/lib/products/agentNetwork";
 import { BatteryCharging, Bus, Cable, Factory, Scale, Wifi, Zap } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -21,7 +22,7 @@ export default async function NewTest({ searchParams }: { searchParams: Promise<
   const allowance = await liveTestAllowance(user, product.id);
   const agents = product.runsOn === "agent"
     ? (await prisma.agent.findMany({ where: { userId: user.id, revokedAt: null }, orderBy: { lastSeenAt: "desc" } }))
-      .map((a) => ({ id: a.id, name: a.name, online: !!a.lastSeenAt && Date.now() - a.lastSeenAt.getTime() < 60_000 }))
+      .map((a) => ({ id: a.id, name: a.name, online: !!a.lastSeenAt && Date.now() - a.lastSeenAt.getTime() < 60_000, network: parseAgentNetwork(a.network) }))
     : [];
 
   return (

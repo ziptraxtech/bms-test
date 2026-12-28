@@ -4,6 +4,10 @@ Runs Zipsure AI's on-site tests for products a browser can't reach: **EV charger
 
 Pure Python standard library (3.9+). Runs on a laptop (Linux, Windows, macOS) or a Raspberry Pi. Bluetooth scanning needs the optional `bleak` package.
 
+Easiest: in Zipsure → **Field agents**, click **Get the setup command** and paste it into Terminal (macOS, Linux) or PowerShell (Windows). It installs the agent in `~/.zipsure-agent`, pairs it and starts it. While running, the agent tells the app which private network the laptop is on and which devices are in its ARP cache (read locally, nothing is sent on the network), so the test form can be pre-filled.
+
+By hand:
+
 ```bash
 pip install "zipsure-agent @ git+https://github.com/ziptraxtech/bms-test.git#subdirectory=agent"
 # Bluetooth scanning: pip install "zipsure-agent[ble] @ git+https://github.com/ziptraxtech/bms-test.git#subdirectory=agent"

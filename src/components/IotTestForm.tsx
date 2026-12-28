@@ -8,7 +8,7 @@ import { Button, Card, Field, Input, Notice, Select } from "./ui";
 import { scopeError } from "@/lib/products/scope";
 import { IOT_CATEGORIES, type IotCategory } from "@/lib/products/iot";
 
-interface AgentOpt { id: string; name: string; online: boolean }
+import { AgentNetworkPicker, defaultScope, type AgentOpt } from "./AgentNetworkPicker";
 
 const YN = ({ id, value, onChange, yes = "Yes", no = "No" }: { id: string; value: string; onChange: (v: string) => void; yes?: string; no?: string }) => (
   <Select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
@@ -19,10 +19,11 @@ const YN = ({ id, value, onChange, yes = "Yes", no = "No" }: { id: string; value
 /** Wi-Fi and connected devices: solar dongles, ACs, appliances, smart meters, gateways, Zeflash and home batteries. */
 export function IotTestForm({ agents, allowance }: { agents: AgentOpt[]; allowance: { canRun: boolean; note: string } }) {
   const router = useRouter();
+  const firstAgent = agents.find((a) => a.online)?.id ?? agents[0]?.id ?? "";
   const [f, setF] = useState({
-    agentId: agents.find((a) => a.online)?.id ?? agents[0]?.id ?? "",
+    agentId: firstAgent,
     deviceCategory: "solar_dongle" as IotCategory, assetId: "", siteName: "", oem: "", model: "", tester: "",
-    scope: "", targets: "", assetSsid: "", assetBleName: "",
+    scope: defaultScope(agents, firstAgent), targets: "", assetSsid: "", assetBleName: "",
     wifi: true, lan: false, ble: false, cellular: false,
     uniquePassword: "unknown", cloudTls: "unknown", signedOta: "unknown", firmwareVersion: "", advisories: "not_checked",
     vdpUrl: "", supportUntil: "", readingsPlausible: "not_checked", perDeviceCert: "unknown", privateApn: "unknown", secureBoot: "unknown",
@@ -34,6 +35,11 @@ export function IotTestForm({ agents, allowance }: { agents: AgentOpt[]; allowan
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const val = (k: keyof typeof f) => (v: string) => setF({ ...f, [k]: v });
   const scopeMsg = f.scope ? scopeError(f.scope) : null;
+  const agent = agents.find((a) => a.id === f.agentId);
+  function pickAgent(id: string) {
+    const keep = f.scope && f.scope !== defaultScope(agents, f.agentId);
+    setF({ ...f, agentId: id, scope: keep ? f.scope : defaultScope(agents, id), targets: keep ? f.targets : "" });
+  }
   const cellularOnly = f.cellular && !f.wifi && !f.lan;
 
   function pickCategory(c: IotCategory) {
@@ -100,11 +106,13 @@ export function IotTestForm({ agents, allowance }: { agents: AgentOpt[]; allowan
 
         <Card title="What the agent scans">
           <div className="space-y-4">
+            {!cellularOnly && <AgentNetworkPicker agent={agent} scope={f.scope} targets={f.targets} multiple={false}
+              onScope={(scope) => setF({ ...f, scope })} onTargets={(targets) => setF({ ...f, targets })} />}
             <Field label="Network the device is on" htmlFor="scope" error={scopeMsg ?? undefined}
               hint={cellularOnly ? "Leave blank for a SIM-only device: the agent then checks only the setup hotspot and Bluetooth." : "The local network range, e.g. 192.168.1.0/24, or the device's IP. Private addresses only."}>
               <Input id="scope" value={f.scope} onChange={set("scope")} placeholder={cellularOnly ? "Blank for SIM-only" : "192.168.1.0/24"} className="font-mono" />
             </Field>
-            <Field label="Device IP address" htmlFor="targets" hint="From the router's client list. Leave blank to judge every device in range."><Input id="targets" value={f.targets} onChange={set("targets")} placeholder="192.168.1.57" className="font-mono" /></Field>
+            <Field label="Device IP address" htmlFor="targets" hint="Tap a device above, or type its IP. Leave blank to judge every device in range."><Input id="targets" value={f.targets} onChange={set("targets")} placeholder="192.168.1.57" className="font-mono" /></Field>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Setup hotspot name" htmlFor="ssid" hint="If it broadcasts one"><Input id="ssid" value={f.assetSsid} onChange={set("assetSsid")} placeholder="e.g. AP_1234567" /></Field>
               <Field label="Bluetooth name" htmlFor="ble" hint="If it advertises one"><Input id="ble" value={f.assetBleName} onChange={set("assetBleName")} /></Field>
@@ -157,7 +165,7 @@ export function IotTestForm({ agents, allowance }: { agents: AgentOpt[]; allowan
 
         <Card title="Send to agent">
           <Field label="Agent" htmlFor="agent">
-            <Select id="agent" value={f.agentId} onChange={set("agentId")}>
+            <Select id="agent" value={f.agentId} onChange={(e) => pickAgent(e.target.value)}>
               {agents.map((a) => <option key={a.id} value={a.id}>{a.name} · {a.online ? "online" : "offline"}</option>)}
             </Select>
           </Field>

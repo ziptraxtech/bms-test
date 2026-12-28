@@ -8,14 +8,15 @@ import { Button, Card, Field, Input, Notice, Select, Textarea, cx } from "./ui";
 import { scopeError } from "@/lib/products/scope";
 import type { ProductDef } from "@/lib/products";
 
-interface AgentOpt { id: string; name: string; online: boolean }
+import { AgentNetworkPicker, defaultScope, type AgentOpt } from "./AgentNetworkPicker";
 
 export function SiteTestForm({ product, agents, allowance }: { product: ProductDef; agents: AgentOpt[]; allowance: { canRun: boolean; note: string } }) {
   const router = useRouter();
   const charger = product.id === "ev_charger";
+  const firstAgent = agents.find((a) => a.online)?.id ?? agents[0]?.id ?? "";
   const [f, setF] = useState({
-    agentId: agents.find((a) => a.online)?.id ?? agents[0]?.id ?? "",
-    assetId: "", siteName: "", scope: "", targets: "", oem: "", model: "", tester: "", assetSsid: "", assetBleName: "",
+    agentId: firstAgent,
+    assetId: "", siteName: "", scope: defaultScope(agents, firstAgent), targets: "", oem: "", model: "", tester: "", assetSsid: "", assetBleName: "",
     defaultConfig: false, authorised: false, ocppTransport: "unknown", ocppProfile: "", remoteCommandAuth: "unknown", signedFirmware: "unknown", testerNetwork: "it_or_guest",
     chipset: "", profiles: "", services: "", pairingMethod: "", commands: "",
   });
@@ -23,6 +24,11 @@ export function SiteTestForm({ product, agents, allowance }: { product: ProductD
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const scopeMsg = f.scope ? scopeError(f.scope) : null;
+  const agent = agents.find((a) => a.id === f.agentId);
+  function pickAgent(id: string) {
+    const keep = f.scope && f.scope !== defaultScope(agents, f.agentId);
+    setF({ ...f, agentId: id, scope: keep ? f.scope : defaultScope(agents, id), targets: keep ? f.targets : "" });
+  }
 
   async function submit() {
     setBusy(true); setErr("");
@@ -58,6 +64,8 @@ export function SiteTestForm({ product, agents, allowance }: { product: ProductD
             <Field label="OEM" htmlFor="oem"><Input id="oem" value={f.oem} onChange={set("oem")} /></Field>
             <Field label="Model" htmlFor="model"><Input id="model" value={f.model} onChange={set("model")} /></Field>
           </div>
+          <AgentNetworkPicker agent={agent} scope={f.scope} targets={f.targets}
+            onScope={(scope) => setF({ ...f, scope })} onTargets={(targets) => setF({ ...f, targets })} />
           <Field label="Network to scan" htmlFor="scope" hint="The site LAN range the agent is plugged into, e.g. 192.168.1.0/24, or a list of IPs. Private addresses only, /24 at most." error={scopeMsg ?? undefined}>
             <Input id="scope" value={f.scope} onChange={set("scope")} placeholder="192.168.1.0/24" className="font-mono" />
           </Field>
@@ -111,7 +119,7 @@ export function SiteTestForm({ product, agents, allowance }: { product: ProductD
         </Card>
         <Card title="Send to agent">
           <Field label="Agent" htmlFor="agent">
-            <Select id="agent" value={f.agentId} onChange={set("agentId")}>
+            <Select id="agent" value={f.agentId} onChange={(e) => pickAgent(e.target.value)}>
               {agents.map((a) => <option key={a.id} value={a.id}>{a.name} · {a.online ? "online" : "offline"}</option>)}
             </Select>
           </Field>
