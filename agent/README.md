@@ -4,7 +4,14 @@ Runs Zipsure AI's on-site tests for products a browser can't reach: **EV charger
 
 Pure Python standard library (3.9+). Runs on a laptop (Linux, Windows, macOS) or a Raspberry Pi. Bluetooth scanning needs the optional `bleak` package.
 
-Easiest: in Zipsure → **Field agents**, click **Get the setup command** and paste it into Terminal (macOS, Linux) or PowerShell (Windows). It installs the agent in `~/.zipsure-agent`, pairs it and starts it. While running, the agent tells the app which private network the laptop is on and which devices are in its ARP cache (read locally, nothing is sent on the network), so the test form can be pre-filled.
+Easiest: paste one command on the laptop. It is the same for every laptop, with no code to copy:
+
+```sh
+curl -fsSL https://zipsureai.com/cybersafe/install.sh | sh        # macOS, Linux
+irm https://zipsureai.com/cybersafe/install.ps1 | iex              # Windows PowerShell
+```
+
+It installs the agent in `~/.zipsure-agent` and starts it. If the laptop isn't connected yet, it opens `/connect/<code>` in the browser: check the code matches the terminal and click **Connect** (over SSH, open the printed link on a phone). Running it again updates the agent. While running, the agent tells the app which private network the laptop is on and which devices are in its ARP cache (read locally, nothing is sent on the network), so the test form can be pre-filled.
 
 By hand:
 
@@ -12,7 +19,8 @@ By hand:
 pip install "zipsure-agent @ git+https://github.com/ziptraxtech/bms-test.git#subdirectory=agent"
 # Bluetooth scanning: pip install "zipsure-agent[ble] @ git+https://github.com/ziptraxtech/bms-test.git#subdirectory=agent"
 # From a checkout of this repo: pip install ./agent
-zipsure-agent pair --server https://zipsureai.com/cybersafe --code ABCD2345   # code from Zipsure → Field agents
+zipsure-agent connect --server https://zipsureai.com/cybersafe   # click Connect in the browser
+# No browser anywhere? zipsure-agent pair --server https://zipsureai.com/cybersafe --code ABCD2345  (Field agents → Other ways)
 zipsure-agent run              # on site: polls every 10 s, asks "Run this test on this site now?" before each job
 ```
 
@@ -72,7 +80,7 @@ The observations the lab produces are saved as `tests/fixtures/lab-site.json` in
 
 ## The Android app later
 
-The agent talks to four endpoints: `POST /api/agent/pair`, `POST /api/agent/jobs/next`, `POST /api/agent/jobs/{id}/result`, and the job's scope and observations JSON. An Android app can implement the same contract (with native Wi-Fi scan, BLE and TCP sockets) without any server change.
+The agent talks to these endpoints: `POST /api/agent/connect` and `/api/agent/connect/poll` (or `POST /api/agent/pair` with a one-time code), `POST /api/agent/jobs/next`, `POST /api/agent/jobs/{id}/result`, and the job's scope and observations JSON. An Android app can implement the same contract (with native Wi-Fi scan, BLE and TCP sockets) without any server change.
 
 ## Grid-scale plants (listen-only)
 

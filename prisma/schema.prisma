@@ -68,6 +68,7 @@ model User {
   agents       Agent[]
   jobs         Job[]
   pairingCodes PairingCode[]
+  agentConnects AgentConnect[]
   subscriptions Subscription[]
   auditUnlocks AuditUnlock[]
 }
@@ -159,6 +160,25 @@ model PairingCode {
   userId    String
   expiresAt DateTime
   usedAt    DateTime?
+}
+
+/// A laptop asking to join an account, with no code to copy: the agent shows a short code and opens
+/// /connect/<code> in the browser, the signed-in user clicks Connect, and the agent (polling with its secret)
+/// then receives its token once.
+model AgentConnect {
+  code       String    @id // 8 characters shown on the laptop and on the approval page
+  secretHash String    @unique // SHA-256 of the secret only the agent holds
+  name       String
+  platform   String?
+  version    String?
+  network    Json?
+  expiresAt  DateTime
+  user       User?     @relation(fields: [userId], references: [id])
+  userId     String?
+  approvedAt DateTime?
+  deniedAt   DateTime?
+  claimedAt  DateTime?
+  createdAt  DateTime  @default(now())
 }
 
 /// One on-site test, queued from the web app and run by an agent.

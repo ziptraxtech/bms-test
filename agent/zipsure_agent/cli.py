@@ -1,7 +1,8 @@
 """zipsure-agent command line.
 
-  zipsure-agent pair --server https://zipsureai.com/cybersafe --code ABCD2345 [--name "Site kit 1"]
-  zipsure-agent run [--once] [--yes]          poll for jobs and run them
+  zipsure-agent connect --server https://zipsureai.com/cybersafe   approve this laptop in the browser (no code to copy)
+  zipsure-agent run [--server URL] [--once] [--yes]   poll for jobs and run them; connects first if not yet connected
+  zipsure-agent pair --server https://zipsureai.com/cybersafe --code ABCD2345 [--name "Site kit 1"]   older: one-time code
   zipsure-agent scan --scope 192.168.1.0/24 --targets 192.168.1.20 --out obs.json   offline scan, no server
   zipsure-agent lab                           start mock site devices on 127.0.0.2 / 127.0.0.3
   zipsure-agent can-capture --iface can0 --bitrate 250000 --seconds 120   listen-only CAN capture
@@ -13,9 +14,11 @@
 """
 import argparse
 import json
+import os
 import platform
 import sys
 import time
+import webbrowser
 
 from urllib.parse import urlparse
 
@@ -77,16 +80,64 @@ def cmd_pair(a):
     print(f"Paired as \"{res['name']}\". Token saved to {api.CONFIG}")
 
 
-def _cfg():
+def _can_open_browser() -> bool:
+    """Only where a real desktop browser will open. On a Linux box over SSH, webbrowser falls back to text browsers
+    (lynx, w3m) that would take over this terminal, so there the link is printed for a phone or another computer."""
+    if sys.platform in ("darwin", "win32"):
+        return True
+    return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")) and not os.environ.get("SSH_CONNECTION")
+
+
+def connect(server: str, name: str = "", wait=time.sleep, opener=None) -> dict:
+    """Ask the server for a code, open the approval page, and wait until the signed-in user clicks Connect."""
+    name = name or platform.node() or "Zipsure agent"
+    req = api.call(server, "/api/agent/connect", body={
+        "name": name, "platform": f"{platform.system()} {platform.release()}", "version": VERSION, "network": _network(server)})
+    code = f"{req['code'][:4]}-{req['code'][4:]}"
+    print("\nConnect this laptop to your Zipsure account:")
+    print(f"\n    {req['url']}\n")
+    opened = False
+    if opener or _can_open_browser():
+        try:
+            opened = bool((opener or webbrowser.open)(req["url"]))
+        except Exception:
+            opened = False
+    print(("A browser tab has opened. " if opened else "Open that link on any phone or computer where you're signed in. ")
+          + f"Check it shows code {code}, then click Connect.")
+    print("Waiting for you to click Connect (Ctrl+C to cancel)...")
+    deadline = time.time() + float(req.get("expiresIn", 600))
+    while time.time() < deadline:
+        wait(float(req.get("interval", 3)))
+        try:
+            res = api.call(server, "/api/agent/connect/poll", body={"secret": req["secret"]})
+        except api.ApiError as e:
+            if e.status in (400, 403, 404, 410):
+                sys.exit(f"Not connected: {str(e).split(': ', 1)[-1]}")
+            continue  # a dropped connection while waiting: keep trying until the link expires
+        if res and res.get("token"):
+            cfg = {"server": server.rstrip("/"), "token": res["token"], "agentId": res["agentId"], "name": res["name"]}
+            api.save_config(cfg)
+            print(f"Connected as \"{res['name']}\".")
+            return cfg
+    sys.exit("The link expired before it was approved. Run the setup command again.")
+
+
+def cmd_connect(a):
+    connect(a.server, a.name)
+
+
+def _cfg(server: str = ""):
     cfg = api.load_config()
-    if not cfg.get("token"):
-        sys.exit("Not paired yet. In Zipsure, open Field agents, click \"Get the setup command\" and paste it here.\n"
-                 "(Or by hand: zipsure-agent pair --server https://... --code XXXXXXXX)")
-    return cfg
+    if cfg.get("token"):
+        return cfg
+    if server:
+        return connect(server)
+    sys.exit("Not connected yet. In Zipsure, open Field agents and paste the setup command here.\n"
+             "(Or: zipsure-agent connect --server https://...)")
 
 
 def cmd_run(a):
-    cfg = _cfg()
+    cfg = _cfg(a.server or "")
     print(f"Zipsure agent {VERSION} polling {cfg['server']} (Ctrl+C to stop)")
     net = _network(cfg["server"])
     if net:
@@ -207,7 +258,10 @@ def main(argv=None):
     p.add_argument("--version", action="version", version=VERSION)
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("pair"); s.add_argument("--server", required=True); s.add_argument("--code", required=True); s.add_argument("--name"); s.set_defaults(f=cmd_pair)
-    s = sub.add_parser("run"); s.add_argument("--once", action="store_true"); s.add_argument("--yes", action="store_true", help="skip the on-site confirmation prompt")
+    s = sub.add_parser("connect", help="connect this laptop to your account by clicking Connect in the browser")
+    s.add_argument("--server", required=True); s.add_argument("--name"); s.set_defaults(f=cmd_connect)
+    s = sub.add_parser("run"); s.add_argument("--server", help="used only to connect first, if this laptop isn't connected yet")
+    s.add_argument("--once", action="store_true"); s.add_argument("--yes", action="store_true", help="skip the on-site confirmation prompt")
     s.add_argument("--capture", help="capture file for vehicle jobs that analyse an export (Zeflash or logger)")
     s.add_argument("--lab", action="store_true", help=argparse.SUPPRESS); s.set_defaults(f=cmd_run)
     s = sub.add_parser("scan"); s.add_argument("--product", choices=["ev_charger", "bess_ems", "iot_device"], default="ev_charger")

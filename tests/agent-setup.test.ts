@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseAgentNetwork } from "../src/lib/products/agentNetwork.ts";
 import { installCommands, installPs1, installSh } from "../src/lib/install.ts";
+import { normaliseCode, showCode, validCode } from "../src/lib/connect.ts";
 
 const server = "https://bms-test-orcin.vercel.app";
 
@@ -21,7 +22,23 @@ test("agent network reports keep only private addresses and sane ranges", () => 
   assert.equal(parseAgentNetwork({}), null);
 });
 
-test("setup commands embed the server and code", () => {
+test("the setup command is the same for every laptop; the browser does the connecting", () => {
+  const c = installCommands(server);
+  assert.equal(c.unix, `curl -fsSL ${server}/install.sh | sh`);
+  assert.equal(c.windows, `irm ${server}/install.ps1 | iex`);
+  assert.match(installSh(server), /run --server "\$SERVER"/);
+  assert.match(installPs1(server), /run --server \$Server/);
+});
+
+test("connect codes are matched however they are typed", () => {
+  assert.equal(showCode("ZQ4BSNY9"), "ZQ4B-SNY9");
+  assert.equal(normaliseCode(" zq4b-sny9 "), "ZQ4BSNY9");
+  assert.ok(validCode(normaliseCode("zq4b-sny9")));
+  assert.ok(!validCode("ZQ4BSNY1")); // 1 is never issued: too like I
+  assert.ok(!validCode("ZQ4BSNY"));
+});
+
+test("older one-time-code commands still embed the server and code", () => {
   const c = installCommands(server, "ZQ4BSNY9");
   assert.equal(c.unix, `curl -fsSL ${server}/install.sh | sh -s -- ZQ4BSNY9`);
   assert.equal(c.windows, `$env:ZS_CODE="ZQ4BSNY9"; irm ${server}/install.ps1 | iex`);

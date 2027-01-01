@@ -20,9 +20,9 @@ export default async function Agents() {
 
   return (
     <>
-      <PageHeader title="Field agents" subtitle="A browser can test Bluetooth but cannot scan a network. For chargers, devices, sites and vehicles, the Zipsure agent on a laptop or Raspberry Pi runs the tests you queue here. Setup is one command." />
+      <PageHeader title="Field agents" subtitle="A browser can test Bluetooth but cannot scan a network. For chargers, devices, sites and vehicles, the Zipsure agent on a laptop or Raspberry Pi runs the tests you queue here. Setup is one command, then one click." />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        <Card title="Pair a new agent"><PairingPanel server={server} /></Card>
+        <Card title="Add a laptop"><PairingPanel server={server} /></Card>
         <Card title="Your agents">
           {agents.length === 0 ? <Empty title="No agents yet">Pair one to run on-site tests.</Empty> : (
             <ul className="-my-2 divide-y divide-line">

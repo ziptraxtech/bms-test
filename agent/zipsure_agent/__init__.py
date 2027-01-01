@@ -2,4 +2,4 @@
 
 Pure standard library (Python 3.9+). Bluetooth scanning uses `bleak` when it is installed.
 """
-VERSION = "0.1.2"
+VERSION = "0.1.3"

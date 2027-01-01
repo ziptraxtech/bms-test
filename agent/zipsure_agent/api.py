@@ -1,4 +1,4 @@
-"""Talks to the Zipsure server: pairing, job polling, result upload. HTTPS only, except localhost."""
+"""Talks to the Zipsure server: connecting, job polling, result upload. HTTPS only, except localhost."""
 import json
 import os
 import stat
@@ -12,7 +12,9 @@ CONFIG = Path(os.environ.get("ZIPSURE_AGENT_CONFIG", Path.home() / ".config" / "
 
 
 class ApiError(RuntimeError):
-    pass
+    def __init__(self, msg: str, status: int = 0):
+        super().__init__(msg)
+        self.status = status  # HTTP status, or 0 when the server could not be reached
 
 
 def load_config() -> dict:
@@ -58,6 +60,6 @@ def call(server: str, path: str, token: str = "", body=None, method: str = "GET"
             msg = json.loads(e.read()).get("error", e.reason)
         except ValueError:
             msg = e.reason
-        raise ApiError(f"{e.code}: {msg}") from None
+        raise ApiError(f"{e.code}: {msg}", e.code) from None
     except urllib.error.URLError as e:
         raise ApiError(f"Cannot reach {server}: {e.reason}") from None
