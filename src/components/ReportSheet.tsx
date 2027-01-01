@@ -248,7 +248,7 @@ export async function ReportSheet({ report, history, publicView = false, limited
           <h2 className="mb-1 text-lg font-semibold">{isBms ? "Battery Aadhaar record" : "Asset history"}</h2>
           <p className="text-[15px] text-muted">
             {history.length ? <>Earlier Zipsure reports for this {isBms ? "BPAN" : "asset"}: {history.map((h, i) => (
-              <span key={h.id}>{i > 0 && ", "}<Link className="text-cobalt-600 hover:underline" href={publicView ? `/r/${h.id}` : `/reports/${h.id}`}>{h.id}</Link> ({h.verdict}, {new Date(h.createdAt).toLocaleDateString("en-IN")})</span>
+              <span key={h.id}>{i > 0 && ", "}<Link className="text-cobalt-600 hover:underline" href={publicView ? `/r/${h.id}` : `/reports/${h.id}`}>{h.id}</Link> ({h.verdict}, {new Date(h.createdAt).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })})</span>
             ))}.</> : `This is the first Zipsure report for this ${isBms ? "BPAN" : "asset"}.`}
           </p>
         </section>

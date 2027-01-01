@@ -122,4 +122,4 @@ export function Notice({ tone = "info", children }: { tone?: "info" | "warn" | "
 }
 
 export const fmtDate = (d: Date | string | number) =>
-  new Date(d).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  new Date(d).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" });

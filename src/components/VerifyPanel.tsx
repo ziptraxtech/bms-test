@@ -77,7 +77,7 @@ export function VerifyPanel() {
                 <dt className="text-muted">Report</dt><dd className="font-mono">{res.report.id}</dd>
                 <dt className="text-muted">{res.report.productType === "bms" ? "BPAN" : "Asset"}</dt><dd className="font-mono">{res.report.assetId}</dd>
                 <dt className="text-muted">BMS</dt><dd>{[res.report.oem, res.report.bmsModel].filter(Boolean).join(" · ") || "—"}</dd>
-                <dt className="text-muted">Issued</dt><dd>{new Date(res.report.issuedAt).toLocaleString("en-IN")}</dd>
+                <dt className="text-muted">Issued</dt><dd>{new Date(res.report.issuedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}</dd>
               </dl>
               <div className="mt-3 flex flex-wrap gap-1.5">{res.report.tests.map((t) => <span key={t.id} className="inline-flex items-center gap-1 text-xs">C{t.id}<OutcomeBadge outcome={t.outcome} /></span>)}</div>
             </div>
