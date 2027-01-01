@@ -6,7 +6,7 @@
 import { gradeFor, verdictOf, type TestDef } from "../bms/suite.ts";
 import type { Evaluation, TestResult } from "../bms/types.ts";
 import {
-  CLEARTEXT_ADMIN, OT_PROTOCOLS, REMOTE_ACCESS, disclosureCheck, fmtHosts, tlsFindings, wifiCheck,
+  CLEARTEXT_ADMIN, OT_PROTOCOLS, REMOTE_ACCESS, disclosureCheck, fmtHosts, sentence, tlsFindings, wifiCheck,
   type SiteHost, type SiteInputs, type SiteObservations,
 } from "./site.ts";
 
@@ -166,7 +166,7 @@ export function evaluateIot(o: SiteObservations, inputs: IotInputs, today = new 
   const until = /^\d{4}-\d{2}-\d{2}$/.test(ev.supportUntil) ? new Date(ev.supportUntil + "T00:00:00Z") : null;
   if (until && until < today) r.push({ id: 9, outcome: "fail", note: `Security updates ended on ${ev.supportUntil}.` });
   else if (ev.vdpUrl.trim() && until) r.push({ id: 9, outcome: "pass", note: `Vulnerabilities reported via ${ev.vdpUrl.trim()}; security updates until ${ev.supportUntil}.` });
-  else r.push({ id: 9, outcome: "warn", note: [!ev.vdpUrl.trim() && "no vulnerability contact published", !until && "no support end date stated"].filter(Boolean).join("; ") + "." });
+  else r.push({ id: 9, outcome: "warn", note: sentence([!ev.vdpUrl.trim() && "no vulnerability contact published", !until && "no support end date stated"].filter((x): x is string => !!x)) });
 
   // 10. Readings.
   r.push(ev.readingsPlausible === "yes" ? { id: 10, outcome: "pass", note: "Readings agreed with a reference instrument." }

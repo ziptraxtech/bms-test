@@ -75,7 +75,7 @@ export function disclosureCheck(id: number, inputs: SiteInputs): TestResult {
   const missing = Object.entries({ chipset: d.chipset, profiles: d.profiles, services: d.services, "pairing method": d.pairingMethod, commands: d.commands })
     .filter(([, v]) => !v?.trim()).map(([k]) => k);
   const issues = [...(inputs.defaultConfig ? [] : ["default configuration not confirmed"]), ...(missing.length ? [`disclosure missing: ${missing.join(", ")}`] : [])];
-  return { id, outcome: issues.length ? "warn" : "pass", note: issues.length ? `${issues.join("; ")}.` : "As-delivered configuration confirmed; all five disclosure items recorded." };
+  return { id, outcome: issues.length ? "warn" : "pass", note: issues.length ? sentence(issues) : "As-delivered configuration confirmed; all five disclosure items recorded." };
 }
 
 /** Finds weak or open Wi-Fi. With a named SSID it judges that network; otherwise it reports the site at large. */
@@ -163,3 +163,6 @@ export function modbusRead(id: number, hosts: SiteHost[]): TestResult {
 }
 
 export const targetsOf = (o: SiteObservations) => o.hosts.filter((h) => h.isTarget);
+
+/** Joins short findings into one note that starts with a capital: "No contact published; no end date stated." */
+export const sentence = (parts: string[]) => { const t = parts.join("; "); return t.charAt(0).toUpperCase() + t.slice(1) + "."; };

@@ -83,7 +83,7 @@ export async function ReportSheet({ report, history, publicView = false, limited
               <GradeTile grade={report.grade} size={72} />
               <div>
                 <VerdictBadge verdict={report.verdict} size="lg" />
-                <p className="mt-1 text-sm text-muted">{fails} fail · {warns} warning · security grade {report.grade}</p>
+                <p className="mt-1 text-sm text-muted">{fails} {fails === 1 ? "fail" : "fails"} · {warns} {warns === 1 ? "warning" : "warnings"} · security grade {report.grade}</p>
               </div>
             </div>
             <dl className="mt-6 grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-1.5 text-[15px]">
